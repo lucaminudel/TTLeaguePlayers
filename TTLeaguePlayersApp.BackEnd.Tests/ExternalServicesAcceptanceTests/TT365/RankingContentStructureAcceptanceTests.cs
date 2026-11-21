@@ -6,7 +6,7 @@ using TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy;
 using TTLeaguePlayersApp.BackEnd.Strategy.TT365;
 using Xunit;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.ExternalServicesAcceptanceTests.TT365;
+namespace TTLeaguePlayersApp.BackEnd.ExternalServicesAcceptanceTests.TT365.Tests;
 
 public sealed class RankingContentStructureAcceptanceTests
 {

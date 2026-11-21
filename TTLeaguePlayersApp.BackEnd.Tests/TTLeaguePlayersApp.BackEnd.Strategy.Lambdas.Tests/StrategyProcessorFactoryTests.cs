@@ -2,10 +2,10 @@ using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
 using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy;
 using TTLeaguePlayersApp.BackEnd.Strategy.TT365;
-using TTLeaguePlayersApp.BackEnd.Tests.Strategy.TT365;
+using TTLeaguePlayersApp.BackEnd.Strategy.TT365.Tests;
 using Xunit;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.Strategy.Lambdas;
+namespace TTLeaguePlayersApp.BackEnd.Strategy.Lambdas.Tests;
 
 public sealed class StrategyProcessorFactoryTests
 {

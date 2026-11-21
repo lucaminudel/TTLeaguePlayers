@@ -1,7 +1,7 @@
 using TTLeaguePlayersApp.BackEnd.Strategy.TT365;
 using Xunit;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.Strategy.TT365;
+namespace TTLeaguePlayersApp.BackEnd.Strategy.TT365.Tests;
 
 public sealed class RankingPageFetcherTests
 {

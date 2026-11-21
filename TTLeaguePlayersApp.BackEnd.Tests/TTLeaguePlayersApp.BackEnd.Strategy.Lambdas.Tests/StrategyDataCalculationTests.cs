@@ -1,8 +1,6 @@
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using Xunit;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.Strategy.Lambdas;
+namespace TTLeaguePlayersApp.BackEnd.Strategy.Lambdas.Tests;
 
 public sealed class StrategyDataCalculationTests
 {

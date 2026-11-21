@@ -1,6 +1,6 @@
 using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.Strategy.TT365;
+namespace TTLeaguePlayersApp.BackEnd.Strategy.TT365.Tests;
 
 internal static class Clttl2026TestConfig
 {

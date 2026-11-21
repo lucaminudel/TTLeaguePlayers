@@ -1,14 +1,13 @@
 using System.Net;
 using System.Text;
 using Amazon.Lambda.TestUtilities;
-using FluentAssertions;
+using TTLeaguePlayersApp.BackEnd.Tests;
+using TTLeaguePlayersApp.BackEnd.Strategy.TT365.Tests;
 using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
-using TTLeaguePlayersApp.BackEnd.Tests.Strategy.TT365;
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using Xunit;
+using FluentAssertions;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.Strategy.Lambdas;
+namespace TTLeaguePlayersApp.BackEnd.Strategy.Lambdas.Tests;
 
 public sealed class StrategyLambdasTests
 {

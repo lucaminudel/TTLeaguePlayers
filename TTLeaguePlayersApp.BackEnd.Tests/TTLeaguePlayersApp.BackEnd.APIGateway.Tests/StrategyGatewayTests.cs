@@ -1,20 +1,18 @@
 using System.Net;
 using System.Text.Json;
-using Amazon.Lambda.APIGatewayEvents;
-using Amazon.Lambda.TestUtilities;
-using CurlImpersonate.Enums;
 using CurlImpersonate.Http;
-using FluentAssertions;
-using TTLeaguePlayersApp.BackEnd.APIGateway;
+using CurlImpersonate.Enums;
+using Amazon.Lambda.TestUtilities;
+using Amazon.Lambda.APIGatewayEvents;
+using TTLeaguePlayersApp.BackEnd.Tests;
+using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
+using TTLeaguePlayersApp.BackEnd.Strategy.TT365.Tests;
 using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
-using TTLeaguePlayersApp.BackEnd.Strategy.TT365;
-using TTLeaguePlayersApp.BackEnd.Tests.Strategy.TT365;
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using ScraperProxyClient = TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy.ScraperProxy;
 using Xunit;
+using FluentAssertions;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.APIGateway;
+namespace TTLeaguePlayersApp.BackEnd.APIGateway.Tests;
 
 public sealed class StrategyGatewayTests
 {

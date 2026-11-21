@@ -4,7 +4,7 @@ using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
 using ScraperProxyClient = TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy.ScraperProxy;
 using Xunit;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.ExternalServicesAcceptanceTests.TT365;
+namespace TTLeaguePlayersApp.BackEnd.ExternalServicesAcceptanceTests.TT365.Tests;
 
 public class LiveScraperProxyAcceptanceTest
 {

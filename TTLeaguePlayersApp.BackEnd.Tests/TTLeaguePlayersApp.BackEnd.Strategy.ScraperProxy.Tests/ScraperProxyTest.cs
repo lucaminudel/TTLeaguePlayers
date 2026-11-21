@@ -1,11 +1,10 @@
 using System.Net;
 using CurlImpersonate.Enums;
 using CurlImpersonate.Http;
-using TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy;
 using ScraperProxyClient = TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy.ScraperProxy;
 using Xunit;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.Strategy.ScraperProxy;
+namespace TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy.Tests;
 
 public class ScraperProxyTest
 {

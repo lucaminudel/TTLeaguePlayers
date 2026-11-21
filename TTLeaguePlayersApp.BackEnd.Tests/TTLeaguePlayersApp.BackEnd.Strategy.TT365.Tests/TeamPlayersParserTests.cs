@@ -1,11 +1,9 @@
 using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using System.Text.Json;
-using System.Collections.Generic;
 using TTLeaguePlayersApp.BackEnd.Strategy.TT365;
 using Xunit;
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.Strategy.TT365;
+namespace TTLeaguePlayersApp.BackEnd.Strategy.TT365.Tests;
 
 public sealed class TeamPlayersParserTests
 {

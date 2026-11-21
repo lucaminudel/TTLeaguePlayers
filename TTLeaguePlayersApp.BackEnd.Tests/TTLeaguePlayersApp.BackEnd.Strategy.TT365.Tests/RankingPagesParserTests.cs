@@ -1,10 +1,9 @@
 using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using System.Text.Json;
 using TTLeaguePlayersApp.BackEnd.Strategy.TT365;
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using Xunit;
 
-namespace TTLeaguePlayersApp.BackEnd.Tests.Strategy.TT365;
+namespace TTLeaguePlayersApp.BackEnd.Strategy.TT365.Tests;
 
 public class RankingPagesParserTests
 {
