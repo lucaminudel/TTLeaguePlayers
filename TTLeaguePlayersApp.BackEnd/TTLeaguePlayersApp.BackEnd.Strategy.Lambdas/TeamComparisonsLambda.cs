@@ -1,6 +1,5 @@
 using Amazon.Lambda.Core;
 using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 
 namespace TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 

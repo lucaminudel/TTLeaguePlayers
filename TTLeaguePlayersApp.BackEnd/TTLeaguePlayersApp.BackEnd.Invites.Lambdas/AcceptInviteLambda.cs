@@ -4,16 +4,16 @@ using TTLeaguePlayersApp.BackEnd.Cognito;
 
 namespace TTLeaguePlayersApp.BackEnd.Invites.Lambdas;
 
-public class AccepteInviteLambda
+public class AcceptInviteLambda
 {
     private readonly ILoggerObserver _observer;
     private readonly IInvitesDataTable _invitesDataTable;
     private readonly CognitoUsers _cognitoUsers;
 
     private static readonly Dictionary<string, string> _fromHere = 
-        new() { ["Class"] = nameof(AccepteInviteLambda), ["Method"] = nameof(HandleAsync) };    
+        new() { ["Class"] = nameof(AcceptInviteLambda), ["Method"] = nameof(HandleAsync) };    
 
-    public AccepteInviteLambda(ILoggerObserver observer, IInvitesDataTable invitesDataTable, CognitoUsers cognitoUsers)
+    public AcceptInviteLambda(ILoggerObserver observer, IInvitesDataTable invitesDataTable, CognitoUsers cognitoUsers)
     {
         _observer = observer;
         _invitesDataTable = invitesDataTable;

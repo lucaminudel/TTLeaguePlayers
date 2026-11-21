@@ -8,14 +8,14 @@ using Xunit;
 
 namespace TTLeaguePlayersApp.BackEnd.Invites.Lambdas.Tests;
 
-public class AccepteInviteLambdaTests
+public class AcceptInvitLambdaTests
 {
     private readonly TestLambdaContext _context;
     private readonly FakeCognitoClient _cognitoClient;
     private readonly FakeInvitesDataTable _dataTable;
-    private readonly AccepteInviteLambda _lambda;
+    private readonly AcceptInviteLambda _lambda;
 
-    public AccepteInviteLambdaTests()
+    public AcceptInvitLambdaTests()
     {
         _context = new();
 
@@ -36,7 +36,7 @@ public class AccepteInviteLambdaTests
 
         _dataTable = new FakeInvitesDataTable();
 
-        _lambda = new AccepteInviteLambda(
+        _lambda = new AcceptInviteLambda(
             observer: new LoggerObserver(),
             invitesDataTable: _dataTable,
             new CognitoUsers(
@@ -386,7 +386,7 @@ public class AccepteInviteLambdaTests
             }
         };
 
-        var lambda = new AccepteInviteLambda(
+        var lambda = new AcceptInviteLambda(
             observer: new LoggerObserver(),
             invitesDataTable: _dataTable,
             new CognitoUsers(cognitoClient: cognitoClient, cognitoUserPoolId: "pool"));

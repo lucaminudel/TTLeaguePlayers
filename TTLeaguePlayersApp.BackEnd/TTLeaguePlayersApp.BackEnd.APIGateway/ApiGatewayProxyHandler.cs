@@ -30,7 +30,7 @@ public partial class ApiGatewayProxyHandler
 {
     private readonly GetInviteLambda _getInviteLambda;
     private readonly CreateInviteLambda _createInviteLambda;
-    private readonly AccepteInviteLambda _acceptInviteLambda;
+    private readonly AcceptInviteLambda _acceptInviteLambda;
     private readonly DeleteInviteLambda _deleteInviteLambda;
     private readonly RetrieveTeamRegistrationsLambda _retrieveTeamRegistrationsLambda;
     private readonly RetrieveTeamPlayersRegistrationsLambda _retrieveTeamPlayersRegistrationsLambda;
@@ -84,7 +84,7 @@ public partial class ApiGatewayProxyHandler
         
         _createInviteLambda = new CreateInviteLambda(_observer, invitesDataTable, cognitoUsers, config.FrontEnd.WebsiteBaseUrl, sendInviteEmail, config.EmailForwarder.InviteEmailAddress);
         _getInviteLambda = new GetInviteLambda(_observer, invitesDataTable, cognitoUsers); 
-        _acceptInviteLambda = new AccepteInviteLambda(_observer, invitesDataTable, cognitoUsers);
+        _acceptInviteLambda = new AcceptInviteLambda(_observer, invitesDataTable, cognitoUsers);
         _deleteInviteLambda = new DeleteInviteLambda(_observer, invitesDataTable);
         _retrieveTeamRegistrationsLambda = new RetrieveTeamRegistrationsLambda(_observer, invitesDataTable);
         _retrieveTeamPlayersRegistrationsLambda = new RetrieveTeamPlayersRegistrationsLambda(_observer, invitesDataTable);
@@ -112,7 +112,7 @@ public partial class ApiGatewayProxyHandler
         _allowedOriginsWhitelist = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    public ApiGatewayProxyHandler(GetInviteLambda getInviteLambda, CreateInviteLambda createInviteLambda, AccepteInviteLambda markInviteAcceptedLambda, DeleteInviteLambda deleteInviteLambda, CreateKudosLambda createKudosLambda, DeleteKudosLambda deleteKudosLambda, RetrieveKudosGivenByPlayerLambda retrieveKudosGivenByPlayerLambda, RetrieveKudosAwardedToTeamLambda retrieveKudosAwardedToTeamLambda, RetrieveKudosStandingsLambda retrieveKudosStandingsLambda, InvitesDataTable invitesDataTable, KudosDataTable kudosDataTable, string allowedOrigin, TeamComparisonsLambda teamComparisonsLambda, TableProjectionsLambda tableProjectionsLambda, ILoggerObserver observer, IEnumerable<string>? allowedOriginsWhitelist = null)
+    public ApiGatewayProxyHandler(GetInviteLambda getInviteLambda, CreateInviteLambda createInviteLambda, AcceptInviteLambda markInviteAcceptedLambda, DeleteInviteLambda deleteInviteLambda, CreateKudosLambda createKudosLambda, DeleteKudosLambda deleteKudosLambda, RetrieveKudosGivenByPlayerLambda retrieveKudosGivenByPlayerLambda, RetrieveKudosAwardedToTeamLambda retrieveKudosAwardedToTeamLambda, RetrieveKudosStandingsLambda retrieveKudosStandingsLambda, InvitesDataTable invitesDataTable, KudosDataTable kudosDataTable, string allowedOrigin, TeamComparisonsLambda teamComparisonsLambda, TableProjectionsLambda tableProjectionsLambda, ILoggerObserver observer, IEnumerable<string>? allowedOriginsWhitelist = null)
     {
         _getInviteLambda = getInviteLambda;
         _createInviteLambda = createInviteLambda;
@@ -755,7 +755,7 @@ public partial class ApiGatewayProxyHandler
         catch (Exception ex) when (ex is TooManyRequestsException || ex is InternalErrorException)
         {
             // Cognito transient exceptions catched to add a Retry-After header.
-            // This is safe to automatically retry because AccepteInviteLambda updates Cognito *before* 
+            // This is safe to automatically retry because AcceptInvitLambda updates Cognito *before* 
             // marking the invite as accepted in DynamoDB. If Cognito fails, the invite remains pending.
             var responseStatusCode = HttpStatusCode.ServiceUnavailable;
             
