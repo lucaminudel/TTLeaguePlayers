@@ -10,16 +10,17 @@ allowed-tools: Bash(cat:*), Bash(ls:*), Bash(head:*), Bash(tail:*), Bash(wc:*), 
 
 ## Codex-specific model and delegation
 
-Tell the user to use **Sol 6.2** High and continue without waiting for a user comment or a request. Do not hand over to the user after this.
- The frontmatter `model` is for Claude Code.
+The frontmatter `model` is for Claude Code.
 
 Follow [the shared orchestration rules](../shared/orchestration.md).
 
 ### Suggested model — at phase start
 
-Before beginning or resuming this phase, send this one-time commentary message:
+In Codex, before beginning or resuming this phase, send the following once as a standalone
+commentary message. Continue immediately without waiting for a reply or model switch.
 
-Suggested model for this phase, for you to switch: <the model and effor suggested above>.
+🟠 **Suggested model for Discovery — Sol 6.2 (High)** 🟠
+
 
 ## Session name — at the start
 

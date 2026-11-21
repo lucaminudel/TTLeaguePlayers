@@ -10,16 +10,17 @@ effort: high
 
 ## Codex-specific model and delegation
 
-Tell the user to use **Terra 6.1**, Medium and continue without waiting for a user comment or a request. Do not hand over to the user after this.
 The frontmatter `model` is for Claude Code.
 
-Follow [the shared orchestration rules](../shared/orchestration.md). 
+Follow [the shared orchestration rules](../shared/orchestration.md).
 
 ### Suggested model — at phase start
 
-Before beginning or resuming this phase, send this one-time commentary message:
+In Codex, before beginning or resuming this phase, send the following once as a standalone
+commentary message. Continue immediately without waiting for a reply or model switch.
 
-Suggested model for this phase, for you to switch: <the model and effor suggested above>.
+🟠 **Suggested model for Execution — Terra 6.1 (Medium)** 🟠
+
 
 ## Session name — at the start
 
@@ -100,27 +101,18 @@ Reconcile it against reality before doing anything:
 Mirror the plan into the in-session task list if it helps you work, but the persisted file is what
 you update.
 
-**Reuse Inception's verification and environment record.** Read the plan's user-reported full
-pipeline baseline and dev environment/database suitability, their scope, date and associated Git
-snapshot. Before changing code, compare the recorded branch and HEAD, local commits, staged and
-unstaged changes and untracked files, including content identity, with the current checkout using
-the same snapshot scope and exclusions. Preserve user changes. If the relevant Git state matches,
-reuse applicable recorded answers without asking again. A Git match alone does not establish that
-services or data could not have changed: if there is concrete contrary evidence, reassess the affected
-answer. If Git differs, assess whether the differences affect the applicable baseline or environment;
-resolve only the affected uncertainty, using evidence and asking the user if needed. Do not invalidate
-unrelated permissions or decisions, or treat changed task artifacts alone as source changes.
+Send these two lines once as a standalone progress message before implementation and continue
+immediately.
 
-**Establish where applicable e2e tests may run.** Use the planned changes to assess e2e applicability
-under Phase 6. Reuse a recorded applicable clean dev DB confirmation; otherwise ask if e2e applies.
-The e2e environment is **test** unless the user confirms dev is clean. Resolve a later applicability
-change before running e2e.
+🟢 **Pipeline baseline — confirm the full pipeline, including live Cognito, passed** 🟢\
+🟢 **Local environment and database — confirm the local dev env and DB are clean for testing** 🟢
 
-**Establish the baseline before changing any code — by asking, not by running.** Reuse the recorded
-green pipeline or suite confirmation when it covers the applicable suites and remains valid under
-the comparison above. Ask only for missing or invalidated confirmations. Use dev for C# and Vitest
-and the selected e2e environment for Playwright if applicable. Do **not** run suites to establish
-the baseline yourself. Recording a green baseline does not authorize a new shared pipeline run.
+Proceed on the working assumptions that the full pipeline including live Cognito is green and
+local dev and its DB are clean for testing. Revise the affected assumption if the user flags an
+exception or evidence contradicts it. Treat legacy questions about these reminders as informational.
+
+Use Phase 6 to select the applicable checks and test environments. For its dev e2e exception,
+use any explicit dev DB confirmation the user has already given.
 
 ## Phase 2 — Order the work
 
@@ -214,9 +206,8 @@ retained stop, an exceeded limit, or authority outside the recorded scope.
   Approval establishes permission for a run. Recheck applicability before using it.
   Forced whole-codebase mutation testing is a rare,
   optional post-commit follow-up, not a prerequisite for completing the plan.
-- Resolve other foreseeable asks, including any outstanding baseline/environment questions from
-  Phase 1 and permissions for planned external mutations. Keep the Cognito budget and lockout
-  stopping rules; upfront approval does not remove those limits.
+- Resolve other foreseeable asks, including permissions for planned external mutations. Keep the
+  Cognito budget and lockout stopping rules; upfront approval does not remove those limits.
 
 **Explain the consequences and sequence before asking for confirmation.** At this upfront gate,
 do not ask the user to choose mode names or skip checkpoints without explaining what will happen.
@@ -1198,8 +1189,6 @@ passing, and do not narrow it because a step looks awkward.
 - Re-running anything after the "Too many attempts" lockout message, which extends the wait.
 - Running e2e tests on dev without the user's confirmation that the dev DB is clean.
 - Leaving test-env services you started running, or stopping ones the user started.
-- Starting work without a confirmed green baseline for applicable suites — or establishing one by running the suites yourself
-  rather than asking the user.
 - Creating or reconfiguring a shared test record — a Cognito user above all — from a test or by hand,
   instead of declaring it in the provisioning scripts.
 - Marking a behaviour verified by a test that has never been observed failing.

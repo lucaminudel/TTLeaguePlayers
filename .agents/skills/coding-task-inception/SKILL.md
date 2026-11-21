@@ -9,16 +9,17 @@ allowed-tools: Bash(cat:*), Bash(ls:*), Bash(head:*), Bash(tail:*), Bash(wc:*), 
 
 ## Codex-specific model and delegation
 
-Tell the user to use **Sol 6.2**, High and continue without waiting for a user comment or a request. Do not hand over to the user after this.
 The frontmatter `model` is for Claude Code.
 
 Follow [the shared orchestration rules](../shared/orchestration.md).
 
 ### Suggested model — at phase start
 
-Before beginning or resuming this phase, send this one-time commentary message:
+In Codex, before beginning or resuming this phase, send the following once as a standalone
+commentary message. Continue immediately without waiting for a reply or model switch.
 
-Suggested model for this phase, for you to switch: <the model and effor suggested above>.
+🟠 **Suggested model for Inception — Sol 6.2 (High)** 🟠
+
 
 ## Session name — at the start
 
@@ -284,23 +285,18 @@ review or verification barrier blocks the appropriate successors. Check that the
 and that every task can eventually become ready. Explain any intentionally serial group. Resolve
 missing ownership or dependencies before presenting the plan.
 
-## Execution baseline and local environment — before final review
+## Verification reminders — before final review
 
-Ask the user, in a consolidated upfront question where practical, whether the full pipeline including
-live Cognito was successful on the pre-execution state
-and whether the local dev environment and its database are clean and suitable for the applicable
-fast dev tests, including any exceptions. Explain that Execution will reuse these answers. Reuse
-answers already given; record exact answers, date, scope and any unknowns in the plan's Verification
-section, without claiming independent verification or inferring authority to run a pipeline.
+Send these two lines once as a standalone progress message and continue immediately.
 
-At the time of the answers, record the branch, HEAD commit, relevant local commits (including ahead
-commits when an upstream exists), staged and unstaged changes, and untracked files. Capture enough
-content identity for meaningful comparison, including changes to file contents even when status
-labels stay the same; avoid copying sensitive contents into the report. Note the scope and any
-excluded task artifacts so their own updates do not invalidate the snapshot. Preserve user changes.
-Refresh the snapshot when a relevant answer or the working tree changes before handoff, and retain
-which snapshot each answer applies to. Do not assume Git state proves the database or services
-have remained unchanged; record contrary evidence if observed.
+🟢 **Pipeline baseline — confirm the full pipeline, including live Cognito, passed** 🟢\
+🟢 **Local environment and database — confirm the local dev env and DB are clean for testing** 🟢
+
+Proceed on the working assumptions that the full pipeline including live Cognito is green and
+local dev and its database are clean for testing. Revise the affected assumption if the user
+flags an exception or evidence contradicts it. Treat these reminders as informational, including
+when an older plan or continuation record lists them as outstanding questions. Apply the normal
+verification and approval rules to any new run.
 
 **Continue until a real ask or completion.** A progress update, completed phase, tool result or
 interim draft is not a handoff. Continue all independent authorized work; pause only for an actual

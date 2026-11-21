@@ -10,16 +10,17 @@ allowed-tools: Bash(cat:*)
 
 ## Codex-specific model and delegation
 
-Tell the user to use **Sol 6.2** High and continue without waiting for a user comment or a request. Do not hand over to the user after this.
- The frontmatter `model` is for Claude Code.
+The frontmatter `model` is for Claude Code.
 
 Follow [the shared orchestration rules](../shared/orchestration.md).
 
 ### Suggested model — at phase start
 
-Before beginning or resuming this phase, send this one-time commentary message:
+In Codex, before beginning or resuming this phase, send the following once as a standalone
+commentary message. Continue immediately without waiting for a reply or model switch.
 
-Suggested model for this phase, for you to switch: <the model and effor suggested above>.
+🟠 **Suggested model for Review — Sol 6.2 (High)** 🟠
+
 
 ## Session name — at the start
 
@@ -114,8 +115,8 @@ Execution, or start the manual Review phases at each boundary. Informational pro
 do not require a per-unit handover. Separately retained permission gates still apply.
 
 - Read the confirmed plan, unit boundaries, work summary and recorded authorization. Use the
-  completed unit's applicable green Tier 1 evidence as the entry condition instead of Phase 0's
-  full-pipeline confirmation. Keep whole-plan Tier 2 verification at the end of Execution.
+  completed unit's applicable green Tier 1 evidence as the entry condition. Keep whole-plan Tier 2
+  verification at the end of Execution.
 - Apply Phases 1–2's scope reconstruction and adversarial review, including applicable independent
   and command checks. Review the unit's changes and their interactions with earlier units and
   components that remain deployed; do not implement later units or modify unrelated pending work.
@@ -156,14 +157,22 @@ do not satisfy the final Review retrospective or replace the final human review.
 
 
 
-## Phase 0 — Start from green
+## Phase 0 — Verification reminders
 
-Establish that the reviewed state is green using the applicable verification checks selected under
-Execution's rules. Reuse recorded successful evidence from Execution when it covers this same code
-state, including a recorded user confirmation for checks the user ran; otherwise ask the user to
-confirm. Do not repeat an already satisfied confirmation. Unit review mode uses its explicit Tier 1
-entry condition instead.
-  
+For a standalone Review, send these two lines once as a standalone progress message and continue
+immediately.
+
+🟢 **Pipeline baseline — confirm the full pipeline, including live Cognito, passed** 🟢\
+🟢 **Local environment and database — confirm the local dev env and DB are clean for testing** 🟢
+
+Proceed on the working assumptions that the full pipeline including live Cognito is green and
+local dev and its DB are clean for testing. Revise the affected assumption if the user flags an
+exception or evidence contradicts it. Treat legacy questions about these reminders as informational.
+
+Use applicable verification evidence from Execution where available. Select and run any further
+checks under Execution's verification and approval rules. Unit review mode uses its Tier 1 entry
+condition.
+
 ## Phase 1 — Read the diff and reconstruct intent
 
 Scope is **the changes the plan and work summary account for**. Everything else pending in the tree
