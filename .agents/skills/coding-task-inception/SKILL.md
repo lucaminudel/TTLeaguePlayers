@@ -289,8 +289,8 @@ missing ownership or dependencies before presenting the plan.
 
 Send these two lines once as a standalone progress message and continue immediately.
 
-🟢 **Pipeline baseline — confirm the full pipeline, including live Cognito, passed** 🟢\
-🟢 **Local environment and database — confirm the local dev env and DB are clean for testing** 🟢
+🟢 **Pipeline ASSUMED GREEN — full pipeline, including live Cognito ready for changes** 🟢\
+🟢 **Local environment and db ASSUMED CLEAN — the local dev env and db ready for testing** 🟢
 
 Proceed on the working assumptions that the full pipeline including live Cognito is green and
 local dev and its database are clean for testing. Revise the affected assumption if the user

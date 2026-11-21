@@ -42,6 +42,20 @@ Do not rename another chat or change project membership. If the current session 
 or the required tool/SDK is unavailable, report the naming limitation briefly and continue the task;
 do not install dependencies or add hooks just to rename it.
 
+## Codebase green status
+
+Send these two lines once as a standalone progress message before implementation and continue
+immediately.
+
+🟢 **Pipeline ASSUMED GREEN — full pipeline, including live Cognito ready for changes** 🟢\
+🟢 **Local environment and db ASSUMED CLEAN — the local dev env and db ready for testing** 🟢
+
+Proceed on the working assumptions that the full pipeline including live Cognito is green and
+local dev and its DB are clean for testing. Revise the affected assumption if the user flags an
+exception or evidence contradicts it. Treat legacy questions about these reminders as informational.
+
+Use Phase 6 to select the applicable checks and test environments. For its dev e2e exception,
+use any explicit dev DB confirmation the user has already given.
 
 ## Orchestration rules — read first
 
@@ -103,16 +117,6 @@ you update.
 
 Send these two lines once as a standalone progress message before implementation and continue
 immediately.
-
-🟢 **Pipeline baseline — confirm the full pipeline, including live Cognito, passed** 🟢\
-🟢 **Local environment and database — confirm the local dev env and DB are clean for testing** 🟢
-
-Proceed on the working assumptions that the full pipeline including live Cognito is green and
-local dev and its DB are clean for testing. Revise the affected assumption if the user flags an
-exception or evidence contradicts it. Treat legacy questions about these reminders as informational.
-
-Use Phase 6 to select the applicable checks and test environments. For its dev e2e exception,
-use any explicit dev DB confirmation the user has already given.
 
 ## Phase 2 — Order the work
 

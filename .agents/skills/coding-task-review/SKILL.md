@@ -42,6 +42,21 @@ Do not rename another chat or change project membership. If the current session 
 or the required tool/SDK is unavailable, report the naming limitation briefly and continue the task;
 do not install dependencies or add hooks just to rename it.
 
+## Phase 0 — Verification reminders
+
+For a standalone Review, send these two lines once as a standalone progress message and continue
+immediately.
+
+🟢 **Pipeline ASSUMED GREEN — full pipeline, including live Cognito ready for changes** 🟢\
+🟢 **Local environment and db ASSUMED CLEAN — the local dev env and db ready for testing** 🟢
+
+Proceed on the working assumptions that the full pipeline including live Cognito is green and
+local dev and its DB are clean for testing. Revise the affected assumption if the user flags an
+exception or evidence contradicts it. Treat legacy questions about these reminders as informational.
+
+Use applicable verification evidence from Execution where available. Select and run any further
+checks under Execution's verification and approval rules. Unit review mode uses its Tier 1 entry
+condition.
 
 ## Orchestration rules — read first
 
@@ -154,24 +169,6 @@ tool inputs for that scope and report any coverage limitation instead of claimin
 were scanned by a pending-diff-only check. Preserve the unit evidence and commit hashes in the
 final review guide. Interim unit passes
 do not satisfy the final Review retrospective or replace the final human review.
-
-
-
-## Phase 0 — Verification reminders
-
-For a standalone Review, send these two lines once as a standalone progress message and continue
-immediately.
-
-🟢 **Pipeline baseline — confirm the full pipeline, including live Cognito, passed** 🟢\
-🟢 **Local environment and database — confirm the local dev env and DB are clean for testing** 🟢
-
-Proceed on the working assumptions that the full pipeline including live Cognito is green and
-local dev and its DB are clean for testing. Revise the affected assumption if the user flags an
-exception or evidence contradicts it. Treat legacy questions about these reminders as informational.
-
-Use applicable verification evidence from Execution where available. Select and run any further
-checks under Execution's verification and approval rules. Unit review mode uses its Tier 1 entry
-condition.
 
 ## Phase 1 — Read the diff and reconstruct intent
 
