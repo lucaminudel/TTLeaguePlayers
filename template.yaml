@@ -221,6 +221,12 @@ Resources:
                 - !Sub "${ClubsAndTournamentsTable.Arn}/index/*"
             - Effect: Allow
               Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:DeleteItem
+              Resource: !GetAtt StrategyCacheTable.Arn
+            - Effect: Allow
+              Action:
                 - ses:SendEmail
                 - ses:SendRawEmail
               Resource: !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
@@ -724,6 +730,23 @@ Resources:
               KeyType: RANGE
           Projection:
             ProjectionType: ALL
+
+  StrategyCacheTable:
+    Type: AWS::DynamoDB::Table
+    Condition: IsProdOrStaging
+    Properties:
+      TableName: !Sub "ttleague-strategy-${Environment}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
