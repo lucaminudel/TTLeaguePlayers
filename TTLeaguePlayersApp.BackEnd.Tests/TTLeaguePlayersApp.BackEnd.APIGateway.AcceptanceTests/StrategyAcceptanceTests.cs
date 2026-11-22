@@ -24,7 +24,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
         _userPoolId = config.Cognito.UserPoolId;
         _clientId = config.Cognito.ClientId;
         _cognitoClient = new AmazonCognitoIdentityProviderClient();
-        _httpClient = new HttpClient { BaseAddress = config.ApiGateWay.ApiBaseUrl, Timeout = TimeSpan.FromSeconds(30) };
+        _httpClient = new HttpClient { BaseAddress = config.ApiGateWay.ApiBaseUrl, Timeout = TimeSpan.FromSeconds(35) };
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -81,11 +81,11 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
 
     [Fact]
     [Trait("Cognito", "Live")]
-    public async Task GET_TeamComparisons_ReturnsFullSeasonTree()
+    public async Task GET_TeamComparisons_ReturnsOnlySelectedTeams()
     {
         await AuthenticateAsync();
 
-        using var response = await _httpClient.GetAsync(ComparisonPath());
+        using var response = await GetStrategyWhenReadyAsync(ComparisonPath());
         var requestId = response.Headers.TryGetValues("x-amzn-RequestId", out var requestIds)
             ? requestIds.FirstOrDefault()
             : null;
@@ -98,8 +98,9 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var divisions = body.RootElement.GetProperty("divisions");
         var teams = divisions.GetProperty("Division 4").GetProperty("teams");
-        divisions.EnumerateObject().Select(division => division.Name).Should().Contain(name => name != "Division 4");
-        teams.TryGetProperty("Morpeth 9", out _).Should().BeTrue();
+        divisions.EnumerateObject().Select(division => division.Name).Should().Equal("Division 4");
+        teams.EnumerateObject().Select(team => team.Name).Should().BeEquivalentTo("Morpeth 9", "Morpeth 10");
+        body.RootElement.GetProperty("cache_expires_in_hours").GetDouble().Should().BeGreaterThan(0);
 
         var players = teams.GetProperty("Morpeth 10").GetProperty("players").EnumerateObject().ToArray();
         players.Should().NotBeEmpty();
@@ -108,29 +109,33 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
 
     [Fact]
     [Trait("Cognito", "Live")]
-    public async Task GET_TableProjections_ReturnEmptyObjectOnlyIfEveryConfiguredSourcePasses()
+    public async Task GET_TableProjections_ReturnsSelectedDivisionWithoutPlayers()
     {
         await AuthenticateAsync();
 
-        HttpResponseMessage response;
-        try
-        {
-            response = await _httpClient.GetAsync(ProjectionPath());
-        }
-        catch (OperationCanceledException exception)
-        {
-            throw new Xunit.Sdk.XunitException($"Strategy source validation timed out after 30 seconds. This is a failure; inspect the strategy Lambda logs for the source and request IDs. {exception.Message}");
-        }
+        using var response = await GetStrategyWhenReadyAsync(ProjectionPath());
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.OK, $"status={(int)response.StatusCode}, body={body}");
+        using var json = JsonDocument.Parse(body);
+        var divisions = json.RootElement.GetProperty("divisions");
+        divisions.EnumerateObject().Select(division => division.Name).Should().Equal("Division 4");
+        var teams = divisions.GetProperty("Division 4").GetProperty("teams").EnumerateObject().ToArray();
+        teams.Should().NotBeEmpty();
+        teams.Should().OnlyContain(team => team.Value.GetProperty("players").ValueKind == JsonValueKind.Null);
+        json.RootElement.GetProperty("cache_expires_in_hours").GetDouble().Should().BeGreaterThan(0);
+    }
 
-        using (response)
+    private async Task<HttpResponseMessage> GetStrategyWhenReadyAsync(string path)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        while (true)
         {
-            var body = await response.Content.ReadAsStringAsync();
-            response.StatusCode.Should().Be(
-                HttpStatusCode.OK,
-                $"staging source validation must succeed; status={(int)response.StatusCode}, body={body}. For 502 or 504, use request_id to find the source failure in the Strategy Lambda logs.");
-            using var json = JsonDocument.Parse(body);
-            json.RootElement.ValueKind.Should().Be(JsonValueKind.Object);
-            json.RootElement.EnumerateObject().Should().BeEmpty();
+            var response = await _httpClient.GetAsync(path, deadline.Token);
+            if (response.StatusCode is not (HttpStatusCode.Accepted or HttpStatusCode.GatewayTimeout))
+                return response;
+            var delay = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(15);
+            response.Dispose();
+            await Task.Delay(delay, deadline.Token);
         }
     }
 

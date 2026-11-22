@@ -10,8 +10,8 @@ internal static class StrategyRequestValidation
         string? season)
     {
         return activeSeasons.FirstOrDefault(config =>
-                   string.Equals(config.League, league, StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals(config.Season, season, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(config.League, league) &&
+                   string.Equals(config.Season, season) &&
                    !string.IsNullOrWhiteSpace(config.CustomStrategyProcessor))
                ?? throw new StrategySeasonNotFoundException($"No strategy is configured for league '{league}' and season '{season}'.");
     }

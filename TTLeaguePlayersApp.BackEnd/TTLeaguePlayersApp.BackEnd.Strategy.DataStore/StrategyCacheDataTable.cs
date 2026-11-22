@@ -7,7 +7,7 @@ using Amazon.Runtime;
 
 namespace TTLeaguePlayersApp.BackEnd.Strategy.DataStore;
 
-public sealed class StrategyCacheDataTable : IDisposable
+public sealed class StrategyCacheDataTable : IStrategyCacheDataTable, IDisposable
 {
     private const string SnapshotKey = "SNAPSHOT";
     private const string RefreshLeaseKey = "REFRESH_LEASE";

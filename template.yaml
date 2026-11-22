@@ -192,6 +192,7 @@ Resources:
     Type: AWS::Serverless::Function
     Condition: IsProdOrStaging
     Properties:
+      Timeout: 60
       CodeUri: TTLeaguePlayersApp.BackEnd/
       Handler: TTLeaguePlayersApp.BackEnd::TTLeaguePlayersApp.BackEnd.APIGateway.ApiGatewayProxyHandler::Dispatch
       Architectures:

@@ -1,26 +1,27 @@
-using System.Globalization;
 using System.Net;
-using System.Reflection;
-using System.Text;
-using TTLeaguePlayersApp.BackEnd.FrontendEvents;
 using System.Web;
-using System.Text.Json;
+using System.Text;
 using System.Security;
+using System.Text.Json;
+using System.Reflection;
+using System.Globalization;
 using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using CurlImpersonate.Http;
-using TTLeaguePlayersApp.BackEnd.Cognito;
-using TTLeaguePlayersApp.BackEnd.Invites.Lambdas;
-using TTLeaguePlayersApp.BackEnd.Invites.DataStore;
-using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
-using TTLeaguePlayersApp.BackEnd.Kudos.Lambdas;
-using TTLeaguePlayersApp.BackEnd.Kudos.DataStore;
 using TTLeaguePlayersApp.BackEnd.ClubsAndTournaments.DataStore;
 using TTLeaguePlayersApp.BackEnd.ClubsAndTournaments.Lambdas;
+using TTLeaguePlayersApp.BackEnd.Cognito;
+using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
+using TTLeaguePlayersApp.BackEnd.FrontendEvents;
+using TTLeaguePlayersApp.BackEnd.Invites.Lambdas;
+using TTLeaguePlayersApp.BackEnd.Invites.DataStore;
+using TTLeaguePlayersApp.BackEnd.Kudos.Lambdas;
+using TTLeaguePlayersApp.BackEnd.Kudos.DataStore;
 using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy;
+using TTLeaguePlayersApp.BackEnd.Strategy.DataStore;
 
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
@@ -49,8 +50,8 @@ public partial class ApiGatewayProxyHandler
     private readonly RetrieveTournamentLambda _retrieveTournamentLambda;
     private readonly RetrieveTournamentsForClubLambda _retrieveTournamentsForClubLambda;
     private readonly DeleteTournamentLambda _deleteTournamentLambda;
-    private readonly TeamComparisonsLambda _teamComparisonsLambda;
-    private readonly TableProjectionsLambda _tableProjectionsLambda;
+    private readonly GetTeamComparisonsLambda _getTeamComparisonsLambda;
+    private readonly GetTableProjectionsLambda _getTableProjectionsLambda;
     private readonly string _allowedOrigin;
     private readonly HashSet<string> _allowedOriginsWhitelist;
     private readonly ILoggerObserver _observer;
@@ -63,18 +64,17 @@ public partial class ApiGatewayProxyHandler
         var config = loader.GetEnvironmentVariables();
 
         var strategyScraper = new ScraperProxy();
-        _teamComparisonsLambda = new TeamComparisonsLambda(_observer, config.ActiveSeasonsDataSource,
-            season => StrategyProcessorFactory.Create(season, strategyScraper));
-        _tableProjectionsLambda = new TableProjectionsLambda(
-            _observer,
-            config.ActiveSeasonsDataSource,
-            new ScraperProxy().FetchAsync);
-
         Amazon.RegionEndpoint? region = null;
         if (!string.IsNullOrEmpty(config.DynamoDB.AWSRegion))
         {
             region = Amazon.RegionEndpoint.GetBySystemName(config.DynamoDB.AWSRegion);
         }
+
+        var strategyTable = new StrategyCacheDataTable(config.DynamoDB.ServiceLocalUrl, region, config.DynamoDB.TablesNameSuffix);
+        var strategyCache = new GetStrategyDataWithCache(strategyTable, config.ActiveSeasonsDataSource,
+            season => StrategyProcessorFactory.Create(season, strategyScraper), _observer);
+        _getTeamComparisonsLambda = new GetTeamComparisonsLambda(strategyCache, _observer);
+        _getTableProjectionsLambda = new GetTableProjectionsLambda(strategyCache, _observer);
 
 
         var cognitoUsers = new CognitoUsers(new AmazonCognitoIdentityProviderClient(), config.Cognito.UserPoolId);
@@ -112,7 +112,7 @@ public partial class ApiGatewayProxyHandler
         _allowedOriginsWhitelist = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    public ApiGatewayProxyHandler(GetInviteLambda getInviteLambda, CreateInviteLambda createInviteLambda, AcceptInviteLambda markInviteAcceptedLambda, DeleteInviteLambda deleteInviteLambda, CreateKudosLambda createKudosLambda, DeleteKudosLambda deleteKudosLambda, RetrieveKudosGivenByPlayerLambda retrieveKudosGivenByPlayerLambda, RetrieveKudosAwardedToTeamLambda retrieveKudosAwardedToTeamLambda, RetrieveKudosStandingsLambda retrieveKudosStandingsLambda, InvitesDataTable invitesDataTable, KudosDataTable kudosDataTable, string allowedOrigin, TeamComparisonsLambda teamComparisonsLambda, TableProjectionsLambda tableProjectionsLambda, ILoggerObserver observer, IEnumerable<string>? allowedOriginsWhitelist = null)
+    public ApiGatewayProxyHandler(GetInviteLambda getInviteLambda, CreateInviteLambda createInviteLambda, AcceptInviteLambda markInviteAcceptedLambda, DeleteInviteLambda deleteInviteLambda, CreateKudosLambda createKudosLambda, DeleteKudosLambda deleteKudosLambda, RetrieveKudosGivenByPlayerLambda retrieveKudosGivenByPlayerLambda, RetrieveKudosAwardedToTeamLambda retrieveKudosAwardedToTeamLambda, RetrieveKudosStandingsLambda retrieveKudosStandingsLambda, InvitesDataTable invitesDataTable, KudosDataTable kudosDataTable, string allowedOrigin, GetTeamComparisonsLambda getTeamComparisonsLambda, GetTableProjectionsLambda getTableProjectionsLambda, ILoggerObserver observer, IEnumerable<string>? allowedOriginsWhitelist = null)
     {
         _getInviteLambda = getInviteLambda;
         _createInviteLambda = createInviteLambda;
@@ -138,8 +138,8 @@ public partial class ApiGatewayProxyHandler
         _allowedOrigin = allowedOrigin; 
         _allowedOriginsWhitelist = new HashSet<string>(allowedOriginsWhitelist ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         _observer = observer;
-        _teamComparisonsLambda = teamComparisonsLambda;
-        _tableProjectionsLambda = tableProjectionsLambda;
+        _getTeamComparisonsLambda = getTeamComparisonsLambda;
+        _getTableProjectionsLambda = getTableProjectionsLambda;
     }
 
     public async Task<APIGatewayProxyResponse> Dispatch(APIGatewayProxyRequest request, ILambdaContext context)
@@ -432,15 +432,13 @@ public partial class ApiGatewayProxyHandler
         {
             userClaims = CognitoUsers.ExtractUserClaims(request.RequestContext?.Authorizer?.Claims, request.Headers);
 
-            var divisions = await _teamComparisonsLambda.HandleAsync(comparisonRequest, userClaims, context);
-            
-            var response = CreateResponse(HttpStatusCode.OK, new { divisions });
-
-            // Remove this temporary diagnostic after capturing the calculated JSON in SAM.
-            context.Logger.LogLine($"TEAM COMPARISONS RESPONSE JSON [{context.AwsRequestId}] {response.Body}");
-
-            _observer.OnRuntimeRegularEvent("GET TEAM COMPARISONS" + " COMPLETED", source, context, parameters.With(HttpStatusCode.OK));
-
+            var result = await _getTeamComparisonsLambda.HandleAsync(comparisonRequest, userClaims, context);
+            var response = result.Body is not null
+                ? CreateResponse(HttpStatusCode.OK, result.Body)
+                : CreateResponse(HttpStatusCode.Accepted,
+                    new { message = "Strategy data is not ready. Try again later.", code = result.Cache.Code, request_id = context.AwsRequestId },
+                    new Dictionary<string, string> { ["Retry-After"] = result.Cache.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture) });
+            _observer.OnRuntimeRegularEvent("GET TEAM COMPARISONS COMPLETED", source, context, parameters.With((HttpStatusCode)response.StatusCode));
             return response;
         }
         catch (Exception failure) when (failure is not SecurityException)
@@ -482,11 +480,14 @@ public partial class ApiGatewayProxyHandler
         try
         {
             userClaims = CognitoUsers.ExtractUserClaims(request.RequestContext?.Authorizer?.Claims, request.Headers);
-            await _tableProjectionsLambda.HandleAsync(projectionRequest, userClaims, context);
-
-            _observer.OnRuntimeRegularEvent("GET TABLE PROJECTIONS" + " COMPLETED", source, context, parameters.With(HttpStatusCode.OK));
-            
-            return CreateResponse(HttpStatusCode.OK, new { });
+            var result = await _getTableProjectionsLambda.HandleAsync(projectionRequest, userClaims, context);
+            var response = result.Body is not null
+                ? CreateResponse(HttpStatusCode.OK, result.Body)
+                : CreateResponse(HttpStatusCode.Accepted,
+                    new { message = "Strategy data is not ready. Try again later.", code = result.Cache.Code, request_id = context.AwsRequestId },
+                    new Dictionary<string, string> { ["Retry-After"] = result.Cache.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture) });
+            _observer.OnRuntimeRegularEvent("GET TABLE PROJECTIONS COMPLETED", source, context, parameters.With((HttpStatusCode)response.StatusCode));
+            return response;
         }
         catch (Exception failure) when (failure is not SecurityException)
         {
@@ -501,6 +502,16 @@ public partial class ApiGatewayProxyHandler
         Dictionary<string, string>? userClaims)
     {
         var completionEvent = operation + " COMPLETED";
+
+        if (failure is StrategySelectionNotFoundException)
+            return CreateResponse(HttpStatusCode.NotFound, new { message = "The requested Strategy selection was not found." });
+
+        if (failure is Amazon.DynamoDBv2.AmazonDynamoDBException)
+        {
+            _observer.OnRuntimeError(failure, context, parameters);
+            return CreateResponse(HttpStatusCode.ServiceUnavailable,
+                new { message = "Strategy data is temporarily unavailable.", code = "strategy_cache_unavailable", request_id = context.AwsRequestId });
+        }
 
         if (failure is ValidationException validationFailure)
         {
