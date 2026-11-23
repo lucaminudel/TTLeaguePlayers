@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Amazon.CognitoIdentityProvider;
+using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
+using Amazon.Runtime;
 using FluentAssertions;
 using Xunit;
 
@@ -17,6 +20,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
     private readonly IAmazonCognitoIdentityProvider _cognitoClient;
     private readonly string _userPoolId;
     private readonly string _clientId;
+    private bool _strategyRequestInvoked;
 
     public StrategyAcceptanceTests()
     {
@@ -29,12 +33,33 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
 
     public Task InitializeAsync() => Task.CompletedTask;
 
-    public Task DisposeAsync()
+    public async Task DisposeAsync()
     {
-        _httpClient.Dispose();
-        _cognitoClient.Dispose();
-        return Task.CompletedTask;
+        try
+        {
+            if (_strategyRequestInvoked && RunningAgainst.ALocalEnvironmentIsTrue())
+            {
+                var config = new Configuration.DataStore.Loader().GetEnvironmentVariables().DynamoDB;
+                var localUrl = new UriBuilder(config.ServiceLocalUrl!) { Host = "127.0.0.1" }.Uri;
+                using var client = new AmazonDynamoDBClient(new BasicAWSCredentials("local", "local"),
+                    new AmazonDynamoDBConfig { ServiceURL = localUrl.ToString() });
+                var tableName = $"ttleague-strategy-{config.TablesNameSuffix}";
+                await client.DeleteItemAsync(new DeleteItemRequest { TableName = tableName, Key = StrategyKey("SNAPSHOT") });
+                await client.DeleteItemAsync(new DeleteItemRequest { TableName = tableName, Key = StrategyKey("REFRESH_LEASE") });
+            }
+        }
+        finally
+        {
+            _httpClient.Dispose();
+            _cognitoClient.Dispose();
+        }
     }
+
+    private static Dictionary<string, AttributeValue> StrategyKey(string itemType) => new()
+    {
+        ["PK"] = new AttributeValue { S = "LEAGUE#CLTTL#SEASON#2026-2027" },
+        ["SK"] = new AttributeValue { S = itemType }
+    };
 
     [Fact]
     [Trait("Cognito", "Live")]
@@ -85,6 +110,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
     {
         await AuthenticateAsync();
 
+        _strategyRequestInvoked = true;
         using var response = await GetStrategyWhenReadyAsync(ComparisonPath());
         var requestId = response.Headers.TryGetValues("x-amzn-RequestId", out var requestIds)
             ? requestIds.FirstOrDefault()
@@ -113,6 +139,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
     {
         await AuthenticateAsync();
 
+        _strategyRequestInvoked = true;
         using var response = await GetStrategyWhenReadyAsync(ProjectionPath());
         var body = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(HttpStatusCode.OK, $"status={(int)response.StatusCode}, body={body}");
