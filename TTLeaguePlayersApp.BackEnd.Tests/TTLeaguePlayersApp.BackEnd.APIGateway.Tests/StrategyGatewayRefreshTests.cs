@@ -64,6 +64,10 @@ public sealed class StrategyGatewayRefreshTests
         teams.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("Home", "Away");
         var home = teams.GetProperty("Home");
         home.GetProperty("points").GetInt32().Should().Be(10);
+        home.GetProperty("averagePlayersRecentStrength").GetDecimal().Should().Be(50m);
+        home.GetProperty("averagePlayersRecentStrengthCoefficientOfVariation").GetDecimal().Should().Be(1m);
+        home.TryGetProperty("averageNormalisedPlayersRanking", out _).Should().BeFalse();
+        home.TryGetProperty("averageNormalisedPlayersRankingCoefficientOfVariation", out _).Should().BeFalse();
         home.GetProperty("players").GetProperty("One").GetProperty("currentRanking").GetInt32().Should().Be(100);
         home.GetProperty("players").GetProperty("One").GetProperty("normalisedRanking").GetDecimal().Should().Be(0m);
         home.GetProperty("players").GetProperty("Two").GetProperty("currentRanking").GetInt32().Should().Be(200);

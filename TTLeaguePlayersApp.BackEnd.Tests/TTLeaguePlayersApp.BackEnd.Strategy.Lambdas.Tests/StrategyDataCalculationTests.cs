@@ -235,7 +235,7 @@ public sealed class StrategyDataCalculationTests
     }
 
     [Fact]
-    public void BlendsPartialPlayerWindowAndComputesWeightedAndRankingStatistics()
+    public void BlendsPartialPlayerWindowAndComputesWeightedAndUnweightedStrengthStatistics()
     {
         var division = FiveTeamDivision("One", ("A", new[] { "Eighty", "Forty", "Unknown" }),
             ("B", new[] { "Low", "High" }));
@@ -253,13 +253,13 @@ public sealed class StrategyDataCalculationTests
         Assert.Equal(1, team.PlayersWithUnknownStrengthCount);
         Assert.Equal(70m, team.WeightedAveragePlayersRecentStrength);
         AssertClose(0.24743582965m, team.PlayersRecentStrengthCoefficientOfVariation, 0.00000000001m);
-        Assert.Equal(60m, team.AverageNormalisedPlayersRanking);
-        AssertClose(1m / 3m, team.AverageNormalisedPlayersRankingCoefficientOfVariation, 0.0000000000001m);
+        Assert.Equal(60m, team.AveragePlayersRecentStrength);
+        AssertClose(1m / 3m, team.AveragePlayersRecentStrengthCoefficientOfVariation, 0.0000000000001m);
         Assert.Equal(70m, team.RecentStrength);
     }
 
     [Fact]
-    public void PartialWindowUsesSpecifiedBlendAndEqualWeightRankingCv()
+    public void PartialWindowUsesSpecifiedBlendAndEqualWeightStrengthCv()
     {
         var division = FiveTeamDivision("One", ("A", new[] { "Eighty", "Forty", "Sixty" }),
             ("B", new[] { "Low", "High" }));
@@ -271,8 +271,8 @@ public sealed class StrategyDataCalculationTests
 
         var team = division.Teams["A"];
         Assert.Equal(62m, team.Players["Eighty"].RecentStrength);
-        Assert.Equal(60m, team.AverageNormalisedPlayersRanking);
-        AssertClose(0.2721655269759087m, team.AverageNormalisedPlayersRankingCoefficientOfVariation, 0.000000000000001m);
+        Assert.Equal(54m, team.AveragePlayersRecentStrength);
+        AssertClose(0.18394647439199185m, team.AveragePlayersRecentStrengthCoefficientOfVariation, 0.000000000000001m);
         Assert.Equal(58.1m, team.RecentStrength);
     }
 
@@ -313,7 +313,7 @@ public sealed class StrategyDataCalculationTests
     }
 
     [Fact]
-    public void PopulationRankingCvAndZeroWeightedMeanAreHandled()
+    public void PopulationStrengthCvAndZeroWeightedMeanAreHandled()
     {
         var division = FiveTeamDivision("One", ("A", new[] { "Forty", "Sixty" }),
             ("B", new[] { "Low", "High" }));
@@ -323,8 +323,8 @@ public sealed class StrategyDataCalculationTests
         new StrategyDataCalculator(divisions).UpdateStrategyDataWith(
             Rankings(("Low", 100), ("High", 200), ("Forty", 140), ("Sixty", 160)), Tables(divisions), fixtures);
 
-        Assert.Equal(50m, division.Teams["A"].AverageNormalisedPlayersRanking);
-        Assert.Equal(0.2m, division.Teams["A"].AverageNormalisedPlayersRankingCoefficientOfVariation);
+        Assert.Equal(50m, division.Teams["A"].AveragePlayersRecentStrength);
+        Assert.Equal(0.2m, division.Teams["A"].AveragePlayersRecentStrengthCoefficientOfVariation);
         Assert.Equal(0m, division.Teams["B"].WeightedAveragePlayersRecentStrength);
         Assert.Null(division.Teams["B"].PlayersRecentStrengthCoefficientOfVariation);
     }
@@ -375,10 +375,13 @@ public sealed class StrategyDataCalculationTests
         Assert.Equal(80m, team.Players["Ranked"].RecentStrength);
         Assert.Equal(50m, team.Players["Unranked"].RecentStrength);
         Assert.Equal(25m, team.WeightedAveragePlayersRecentStrength);
+        Assert.Equal(130m / 3m, team.AveragePlayersRecentStrength);
         Assert.Equal(25m, team.RecentStrength);
         Assert.Null(single.Teams["Only"].RecentWinsPercentage);
         Assert.Equal(0, single.Teams["Only"].Players["Solo"].RecentSetsPlayed);
         Assert.Null(single.Teams["Only"].Players["Solo"].RecentStrength);
+        Assert.Null(single.Teams["Only"].AveragePlayersRecentStrength);
+        Assert.Null(single.Teams["Only"].AveragePlayersRecentStrengthCoefficientOfVariation);
 
         new StrategyDataCalculator(divisions).UpdateStrategyDataWith( Rankings(("Low", 100), ("High", 200), ("Zero", 100)), Tables(divisions), new());
 
@@ -388,8 +391,8 @@ public sealed class StrategyDataCalculationTests
         Assert.Null(team.Players["Unranked"].RecentStrength);
         Assert.Null(team.WeightedAveragePlayersRecentStrength);
         Assert.Null(team.PlayersRecentStrengthCoefficientOfVariation);
-        Assert.Equal(0m, team.AverageNormalisedPlayersRanking);
-        Assert.Null(team.AverageNormalisedPlayersRankingCoefficientOfVariation);
+        Assert.Equal(0m, team.AveragePlayersRecentStrength);
+        Assert.Null(team.AveragePlayersRecentStrengthCoefficientOfVariation);
         Assert.Null(team.RecentWinsPercentage);
         Assert.Null(team.RecentStrength);
         Assert.Equal(2, team.PlayersWithUnknownStrengthCount);

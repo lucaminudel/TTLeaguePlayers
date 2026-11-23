@@ -344,12 +344,12 @@ public sealed class StrategyDataCalculator
         team.RecentStrength = BlendStrengthByLookbackCoverage(
             team.WeightedAveragePlayersRecentStrength, team.RecentWinsPercentage, recentTeamResults.Count, teamLookback);
 
-        var equallyWeightedPlayerRankings = team.Players.Values
-            .Where(player => player.NormalisedRanking.HasValue)
-            .Select(player => (Value: player.NormalisedRanking!.Value, Weight: 1m))
+        var equallyWeightedPlayerStrengths = team.Players.Values
+            .Where(player => player.RecentStrength.HasValue)
+            .Select(player => (Value: player.RecentStrength!.Value, Weight: 1m))
             .ToArray();
-        (team.AverageNormalisedPlayersRanking, team.AverageNormalisedPlayersRankingCoefficientOfVariation) =
-            WeightedMeanAndCoefficientVariation(equallyWeightedPlayerRankings);
+        (team.AveragePlayersRecentStrength, team.AveragePlayersRecentStrengthCoefficientOfVariation) =
+            WeightedMeanAndCoefficientVariation(equallyWeightedPlayerStrengths);
         team.PlayersWithUnknownStrengthCount = team.Players.Values.Count(player => !player.RecentStrength.HasValue);
     }
 

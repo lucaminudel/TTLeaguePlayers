@@ -235,11 +235,13 @@ public sealed class StrategyCacheDataTableTests : IAsyncLifetime
         Assert.True(released);
     }
 
-    [Fact]
-    public async Task ReadSnapshot_UnsupportedSchemaIsACacheMiss()
+    [Theory]
+    [InlineData("1")]
+    [InlineData("3")]
+    public async Task ReadSnapshot_UnsupportedSchemaIsACacheMiss(string schemaVersion)
     {
         var item = Key("SNAPSHOT");
-        item["schemaVersion"] = new AttributeValue { N = "2" };
+        item["schemaVersion"] = new AttributeValue { N = schemaVersion };
         item["publishedAt"] = new AttributeValue { N = "0" };
         item["payload"] = new AttributeValue { S = "{\"Division 4\":{}}" };
 

@@ -16,7 +16,7 @@ public sealed class StrategyCacheDataTable : IStrategyCacheDataTable, IDisposabl
     private const string PayloadAttribute = "payload";
     private const string RefreshOwnerAttribute = "refreshOwner";
     private const string RefreshLeaseUntilAttribute = "refreshLeaseUntil";
-    private const string CurrentSchemaVersion = "1";
+    private const string CurrentSchemaVersion = "2";
     private const int MaxItemSizeBytes = 400 * 1024;
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(60);
 

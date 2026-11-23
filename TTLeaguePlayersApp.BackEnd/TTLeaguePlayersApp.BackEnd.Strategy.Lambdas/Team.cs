@@ -26,9 +26,9 @@ public sealed class Team
 
     public decimal? PlayersRecentStrengthCoefficientOfVariation { get; set; }
     
-    public decimal? AverageNormalisedPlayersRanking { get; set; }
+    public decimal? AveragePlayersRecentStrength { get; set; }
 
-    public decimal? AverageNormalisedPlayersRankingCoefficientOfVariation { get; set; }
+    public decimal? AveragePlayersRecentStrengthCoefficientOfVariation { get; set; }
 
     // Blends weighted player strength and recent win percentage: (1-k)*strength + k*wins,
     // where j (0..1) is fixtures in the player window / player lookback and 
