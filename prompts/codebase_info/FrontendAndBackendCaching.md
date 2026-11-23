@@ -1,4 +1,4 @@
-# Frontend caching
+# Frontend and backend caching
 
 Current implementation status: 25 October 2026.
 
@@ -127,3 +127,21 @@ reproduced and fixed a pending-invitation race, with the focused evidence descri
 existing API/rendering branches retain evidence gaps. Full reconciliation, scope, report paths and conservative
 survivor classifications are recorded in
 `.codex/coding-tasks/frontend-external-call-outcomes/mutation-review.md`.
+
+## Backend Strategy cache
+
+The two Strategy endpoints share one calculated season snapshot per configured league and season.
+Snapshot age is measured from its successful publication time.
+
+| Cache | Fresh below | Expired at or above | Current use |
+| --- | --- | --- | --- |
+| Strategy season snapshot | 24 hours | 72 hours | Team Comparisons and Table Projections |
+
+- Age < 24 hours: return the cached snapshot without refreshing.
+- 24 hours <= age < 72 hours: attempt a refresh; return the stale snapshot if a known refresh failure occurs.
+- Age >= 72 hours, or missing or incompatible snapshot: attempt a refresh; do not return the old snapshot on failure.
+- When another request holds the refresh lease, a caller that needs a refresh receives HTTP 202 and a Retry-After value. The 60-second lease is stored separately from the snapshot and can be replaced once its deadline passes. Snapshot publication and release of the current owner's lease are a single DynamoDB transaction.
+
+Successful responses include league, season, and cache_expires_in_hours for the snapshot returned. Each endpoint filters the shared season JSON to its own division and teams. The API Lambda has a 60-second timeout and the Gateway integration remains at 29 seconds. Dev verification covers cache boundaries, lease contention, and the endpoint projections. Hosted post-timeout publication requires separate verification.
+
+The shared cache operation records `GET STRATEGY DATA WITH CACHE` at entry and `GET STRATEGY DATA WITH CACHE COMPLETED` on a runtime-error-free return. The completion's `parameters.Outcome` is `CACHE_HIT`, `REFRESHED`, or `REFRESH_IN_PROGRESS`. A handled refresh error instead records `STALE_CACHE_FALLBACK` or `RETRY_LATER` in the error's `parameters.Outcome`, without a cache completion event. The endpoint handlers and gateway record their own completion events.
