@@ -18,6 +18,7 @@ import { PromoteMyTournaments } from './pages/PromoteMyTournaments';
 import { MyClubTeams } from './pages/MyClubTeams';
 import { InviteTeamMembers } from './pages/InviteTeamMembers';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
+import { TeamCompare } from './pages/TeamCompare';
 
 const ExternalContractsLiveTesting = import.meta.env.ENVIRONMENT !== 'prod'
   ? lazy(() => import('./pages/ExternalContractsLiveTesting').then(({ ExternalContractsLiveTesting: page }) => ({ default: page })))
@@ -120,6 +121,7 @@ function InitializationGate() {
           </ProtectedRoute>
         }
       />
+      <Route path="/team-compare" element={<ProtectedRoute><TeamCompare /></ProtectedRoute>} />
       <Route path="/clubs-and-tournaments" element={<ClubsAndTournaments />} />
       <Route path="/about-and-contact-us" element={<AboutAndContactUs />} />
       {ExternalContractsLiveTesting && (

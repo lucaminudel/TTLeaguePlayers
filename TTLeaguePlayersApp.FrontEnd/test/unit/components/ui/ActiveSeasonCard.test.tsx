@@ -75,6 +75,83 @@ const setDifferentActiveSeason = () => {
     });
 };
 
+describe('ActiveSeasonCard Compare', () => {
+    const captain: ActiveSeason = {
+        league: 'TEST',
+        season: '2025',
+        team_name: 'Test Team',
+        team_division: 'Division 1',
+        person_name: 'Test Person',
+        role: 'CAPTAIN',
+        latest_kudos: [],
+    };
+    const previous = createFixture({
+        homeTeam: captain.team_name,
+        awayTeam: 'Previous Opponent',
+        startDateTime: new Date('2025-01-15T09:00:00Z'),
+    });
+    const next = createFixture({ homeTeam: captain.team_name, awayTeam: 'Next Opponent' });
+
+    function renderCard(fixtures: Fixture[]) {
+        const processor: ActiveSeasonProcessor = {
+            getTeamFixtures: vi.fn().mockResolvedValue(fixtures),
+            getTeamPlayers: vi.fn().mockResolvedValue([]),
+        };
+        return render(<ActiveSeasonCard season={captain} processor={processor} isExpanded onToggle={vi.fn()} />);
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockIsSameDay.mockReturnValue(false);
+        mockUseAuth.mockReturnValue({ activeSeasons: [captain], isAuthenticated: true, isLoading: false, userId: 'account' });
+    });
+
+    it.each([
+        ['home', false, next],
+        ['away', true, { ...next, homeTeam: next.awayTeam, awayTeam: captain.team_name }],
+    ] as const)('puts Compare under the %s next fixture and passes its opponent in navigation state', async (_, sameDay, fixture) => {
+        mockIsSameDay.mockReturnValue(sameDay);
+        renderCard([previous, fixture]);
+
+        const compare = await screen.findByRole('button', { name: 'Compare' });
+        expect(screen.getByTestId('active-season-next-match').parentElement).toContainElement(compare);
+        expect(screen.getByTestId('active-season-prev-match').parentElement).not.toContainElement(compare);
+        expect(screen.getByTestId('active-season-next-match-header')).toHaveTextContent(sameDay ? "Today's Match" : 'Next Match');
+        expect(screen.getByRole('button', { name: 'Rate' })).toBeInTheDocument();
+
+        fireEvent.click(compare);
+        expect(mockNavigate).toHaveBeenCalledExactlyOnceWith('/team-compare', {
+            state: { league: 'TEST', season: '2025', team_division: 'Division 1', team_name: 'Test Team', opponent_team_name: 'Next Opponent' },
+        });
+    });
+
+    it.each([
+        ['regular player', { activeSeasons: [{ ...captain, role: 'PLAYER' }] }],
+        ['captain of another team', { activeSeasons: [{ ...captain, team_name: 'Another Team' }, { ...captain, role: 'PLAYER' }] }],
+        ['missing account', { userId: null }],
+        ['blank account', { userId: '   ' }],
+        ['auth still loading', { isLoading: true }],
+        ['signed out', { isAuthenticated: false }],
+    ])('hides Compare for %s', async (_, overrides) => {
+        mockUseAuth.mockReturnValue({
+            activeSeasons: [captain], isAuthenticated: true, isLoading: false, userId: 'account', ...overrides,
+        });
+        renderCard([next]);
+
+        await waitFor(() => { expect(screen.getByTestId('active-season-next-match')).toHaveTextContent('Next Opponent'); });
+        expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument();
+    });
+
+    it('hides Compare when the only fixture is in the previous slot despite its Today heading', async () => {
+        mockIsSameDay.mockReturnValue(true);
+        renderCard([previous]);
+
+        await waitFor(() => { expect(screen.getByTestId('active-season-next-match')).toHaveTextContent('None'); });
+        expect(screen.getByTestId('active-season-prev-match-header')).toHaveTextContent("Today's Match");
+        expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument();
+    });
+});
+
 describe('ActiveSeasonCard Error Handling', () => {
     const mockSeason: ActiveSeason = {
         league: 'TEST',

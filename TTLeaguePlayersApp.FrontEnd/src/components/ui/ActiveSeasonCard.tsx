@@ -10,6 +10,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { InfoModal } from '../common/InfoModal';
 import { useInfoModalSuppression } from '../../hooks/useInfoModalSuppression';
 import { RATE_INFO_MODAL_GUID, DISPUTES_INFO_TITLE, DisputesInfoBody } from '../common/infoModalMessages';
+import { getFixtureComparisonSelection, hasTeamCaptaincy } from '../../utils/strategyNavigation';
 
 interface ActiveSeasonCardProps {
     season: ActiveSeason;
@@ -20,7 +21,7 @@ interface ActiveSeasonCardProps {
 
 export const ActiveSeasonCard: React.FC<ActiveSeasonCardProps> = ({ season, processor, isExpanded, onToggle }) => {
     const navigate = useNavigate();
-    const { activeSeasons } = useAuth();
+    const { activeSeasons, isAuthenticated, isLoading, userId } = useAuth();
     const [prevMatch, setPrevMatch] = useState<Fixture | null | -1>(null);
     const [nextMatch, setNextMatch] = useState<Fixture | null | -1>(null);
     const [isLoadingData, setIsLoadingData] = useState(false);
@@ -192,6 +193,11 @@ export const ActiveSeasonCard: React.FC<ActiveSeasonCardProps> = ({ season, proc
     const nextMatchHeader = nextMatch && nextMatch !== -1 && isSameDay(nextMatch.startDateTime, currentClockTime)
         ? "Today's Match"
         : "Next Match";
+    const compareSelection = isExpanded && isAuthenticated && !isLoading && userId?.trim() &&
+        fixtureLoadStatus === 'success' && !isLoadingData && nextMatch && nextMatch !== -1
+        ? getFixtureComparisonSelection(season, nextMatch)
+        : null;
+    const canCompare = compareSelection && hasTeamCaptaincy(compareSelection, activeSeasons);
 
     return (
         <div className="bg-primary border border-gray-600 rounded-lg p-0" data-testid="active-season-card">
@@ -256,6 +262,16 @@ export const ActiveSeasonCard: React.FC<ActiveSeasonCardProps> = ({ season, proc
                                     {nextMatchHeader}
                                 </p>
                                 {renderFixture(nextMatch, "active-season-next-match", false)}
+                                {canCompare && (
+                                    <div className="mt-2 flex flex-wrap justify-center gap-2 pb-2">
+                                        <Button
+                                            onClick={() => { void navigate('/team-compare', { state: compareSelection }); }}
+                                            data-testid="compare-button"
+                                        >
+                                            Compare
+                                        </Button>
+                                    </div>
+                                )}
                             </div>
                         </>
                     )}
