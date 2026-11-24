@@ -63,7 +63,7 @@ export const InviteTeamMembers: React.FC = () => {
     return (
         <ProtectedRoute>
             <MobileLayout>
-                <PageContainer title="Invite Team Members">
+                <PageContainer title="Invite Teammates">
                     <div className="space-y-6 sm:space-y-8">
                         <p>
                             See which players of your team are registered with the app, and invite the

@@ -114,7 +114,7 @@ describe('MainMenu', () => {
         renderAndOpenMenu();
 
         const link = screen.getByTestId(CAPTAIN_ITEM);
-        expect(link).toHaveTextContent('Invite Team Members');
+        expect(link).toHaveTextContent('Invite Teammates');
 
         expect(link).toHaveAttribute('href', '/invite-team-members');
     });
@@ -222,6 +222,7 @@ describe('MainMenu', () => {
         renderAndOpenMenu();
 
         expect(screen.getByTestId('main-menu-nav-matches-and-kudos')).toHaveAttribute('href', '/kudos');
+        expect(screen.getByTestId('main-menu-nav-matches-and-kudos')).toHaveTextContent(/^Matches$/);
         expect(screen.getByTestId('main-menu-nav-kudos-standings')).toHaveAttribute('href', '/kudos-standings');
         expect(screen.getByTestId('main-menu-nav-home')).toHaveAttribute('href', '/');
         expect(screen.queryByTestId('main-menu-nav-my-club-teams')).toBeNull();
@@ -319,6 +320,7 @@ describe('MainMenu', () => {
             expect(screen.getByTestId(testId)).toHaveClass('text-club-manager-accent');
         }
         expect(screen.getByTestId('main-menu-nav-my-club-teams')).toHaveAttribute('href', '/my-club-teams');
+        expect(screen.getByTestId('main-menu-nav-my-club-teams')).toHaveTextContent(/^My Club$/);
         expect(screen.getByTestId('main-menu-nav-my-club-standings')).toHaveAttribute('href', '/my-club-standings');
         expect(screen.getByTestId('main-menu-nav-promote-my-club')).toHaveAttribute('href', '/promote-my-club');
         expect(screen.getByTestId('main-menu-nav-promote-my-tournaments')).toHaveAttribute('href', '/promote-my-tournaments');

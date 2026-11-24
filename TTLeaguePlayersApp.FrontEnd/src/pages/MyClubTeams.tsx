@@ -49,7 +49,7 @@ export const MyClubTeams: React.FC = () => {
     return (
         <ProtectedRoute>
             <MobileLayout>
-                <PageContainer title="My Club Teams">
+                <PageContainer title="My Club">
                     <div className="space-y-6 sm:space-y-8">
                         <p>
                             See which of your club&apos;s teams are registered with the app, and which still

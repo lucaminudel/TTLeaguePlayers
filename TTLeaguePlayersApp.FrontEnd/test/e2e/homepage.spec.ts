@@ -78,7 +78,7 @@ test.describe('Homepage', () => {
             await loginPage.tryToLogin('test_already_registered4@user.test', 'aA1!56789012');
 
             await expect(page).toHaveURL('/#/kudos');
-            await expect(page.locator('h2')).toHaveText('Matches & Kudos');
+            await expect(page.locator('h2')).toHaveText('Matches');
             await expect(page.locator('main')).toContainText('You are not currently registered to a league, a season, and a team.');
         });
 
@@ -98,7 +98,7 @@ test.describe('Homepage', () => {
             await loginPage.tryToLogin('test_already_registered@user.test', 'aA1!56789012');
 
             await expect(page).toHaveURL('/#/kudos');
-            await expect(page.locator('h2')).toHaveText('Matches & Kudos');
+            await expect(page.locator('h2')).toHaveText('Matches');
             await expect(page.getByTestId('active-seasons-list')).toBeVisible();
         });
 
@@ -142,12 +142,12 @@ test.describe('Homepage', () => {
             // Verify Logged-in only, Players and Captains only items and Club Manager only items are NOT visible
             const playerCaptainClubManagerOnlyAndNotLoggedInItems = [
                 { name: 'Log out', testId: 'main-menu-logout-button' },
-                { name: 'Kudos', testId: 'main-menu-nav-matches-and-kudos' },
+                { name: 'Matches', testId: 'main-menu-nav-matches-and-kudos' },
                 { name: 'Kudos Standings', testId: 'main-menu-nav-kudos-standings' },
                 { name: 'My Club Standings', testId: 'main-menu-nav-my-club-standings' },
                 { name: 'Promote My Club', testId: 'main-menu-nav-promote-my-club' },
-                { name: 'My Club Teams', testId: 'main-menu-nav-my-club-teams' },
-                { name: 'Invite Team Members', testId: 'main-menu-nav-invite-team-members' }
+                { name: 'My Club', testId: 'main-menu-nav-my-club-teams' },
+                { name: 'Invite Teammates', testId: 'main-menu-nav-invite-team-members' }
             ];
  
             for (const item of playerCaptainClubManagerOnlyAndNotLoggedInItems) {
@@ -188,12 +188,12 @@ test.describe('Homepage', () => {
             // Verify Logged-in only, Players and Captains only items and Club Manager only items are NOT visible
             const captainOnlyAndNotLoggedInItems = [
                 { name: 'Log in', testId: 'main-menu-login-link' },
-                { name: 'Kudos', testId: 'main-menu-nav-matches-and-kudos' },
+                { name: 'Matches', testId: 'main-menu-nav-matches-and-kudos' },
                 { name: 'Kudos Standings', testId: 'main-menu-nav-kudos-standings' },
                 { name: 'My Club Standings', testId: 'main-menu-nav-my-club-standings' },
                 { name: 'Promote My Club & Tournaments', testId: 'main-menu-nav-promote-my-club-and-tournaments' },
-                { name: 'My Club Teams', testId: 'main-menu-nav-my-club-teams' },
-                { name: 'Invite Team Members', testId: 'main-menu-nav-invite-team-members' }
+                { name: 'My Club', testId: 'main-menu-nav-my-club-teams' },
+                { name: 'Invite Teammates', testId: 'main-menu-nav-invite-team-members' }
             ];
 
             for (const item of captainOnlyAndNotLoggedInItems) {
@@ -224,10 +224,10 @@ test.describe('Homepage', () => {
                 { name: 'Home', testId: 'main-menu-nav-home' },
                 { name: 'Clubs & Tournaments', testId: 'main-menu-nav-clubs-and-tournaments' },
                 { name: 'About & Contact Us', testId: 'main-menu-nav-about-and-contact-us' },
-                { name: 'Kudos', testId: 'main-menu-nav-matches-and-kudos' },
+                { name: 'Matches', testId: 'main-menu-nav-matches-and-kudos' },
                 { name: 'Kudos Standings', testId: 'main-menu-nav-kudos-standings' },
                 // This user is the CAPTAIN of Morpeth 10, so the captain-only item is theirs.
-                { name: 'Invite Team Members', testId: 'main-menu-nav-invite-team-members' }
+                { name: 'Invite Teammates', testId: 'main-menu-nav-invite-team-members' }
             ];
 
             for (const item of menuItems) {
@@ -240,7 +240,7 @@ test.describe('Homepage', () => {
                 { name: 'Log in', testId: 'main-menu-login-link' },
                 { name: 'My Club Standings', testId: 'main-menu-nav-my-club-standings' },
                 { name: 'Promote My Club', testId: 'main-menu-nav-promote-my-club' },
-                { name: 'My Club Teams', testId: 'main-menu-nav-my-club-teams' }
+                { name: 'My Club', testId: 'main-menu-nav-my-club-teams' }
             ];
  
             for (const item of captainOnlyAndNotLoggedInItems) {
@@ -272,7 +272,7 @@ test.describe('Homepage', () => {
                 { name: 'About & Contact Us', testId: 'main-menu-nav-about-and-contact-us' },
                 { name: 'My Club Standings', testId: 'main-menu-nav-my-club-standings' },
                 { name: 'Promote My Club', testId: 'main-menu-nav-promote-my-club' },
-                { name: 'My Club Teams', testId: 'main-menu-nav-my-club-teams' }
+                { name: 'My Club', testId: 'main-menu-nav-my-club-teams' }
             ];
  
             for (const item of menuItems) {
@@ -282,9 +282,9 @@ test.describe('Homepage', () => {
             // Verify Player and Captains only items and Non logged-in only items are NOT visible
             const playerCaptainOnlyAndNotLoggedInItems = [
                 { name: 'Log in', testId: 'main-menu-login-link' },
-                { name: 'Kudos', testId: 'main-menu-nav-matches-and-kudos' },
+                { name: 'Matches', testId: 'main-menu-nav-matches-and-kudos' },
                 { name: 'Kudos Standings', testId: 'main-menu-nav-kudos-standings' },
-                { name: 'Invite Team Members', testId: 'main-menu-nav-invite-team-members' },
+                { name: 'Invite Teammates', testId: 'main-menu-nav-invite-team-members' },
             ];
  
             for (const item of playerCaptainOnlyAndNotLoggedInItems) {

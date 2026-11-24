@@ -17,7 +17,7 @@ export class InviteTeamMembersPage {
     private static readonly LOADED_TIMEOUT_MS = 15_000;
 
     async expectLoaded(): Promise<void> {
-        await expect(this.page.locator('h2')).toHaveText('Invite Team Members');
+        await expect(this.page.locator('h2')).toHaveText('Invite Teammates');
     }
 
     async openTeamCard(league: string, season: string, team: string): Promise<Locator> {

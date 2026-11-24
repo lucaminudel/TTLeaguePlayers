@@ -24,7 +24,7 @@ export class MyClubTeamsPage {
     private static readonly LOADED_TIMEOUT_MS = 15_000;
 
     async expectLoaded(): Promise<void> {
-        await expect(this.page.locator('h2')).toHaveText('My Club Teams');
+        await expect(this.page.locator('h2')).toHaveText('My Club');
         await expect(this.page.getByTestId('club-teams-loading'))
             .toHaveCount(0, { timeout: MyClubTeamsPage.LOADED_TIMEOUT_MS });
     }

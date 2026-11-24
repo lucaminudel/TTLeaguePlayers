@@ -43,7 +43,7 @@ export const Kudos: React.FC = () => {
   return (
     <ProtectedRoute>
       <MobileLayout>
-        <PageContainer title="Matches & Kudos">
+        <PageContainer title="Matches">
           <div className="space-y-4 sm:space-y-6">
             {renderableActiveSeasons.length > 0 ? (
               <div className="space-y-2" data-testid="active-seasons-list">

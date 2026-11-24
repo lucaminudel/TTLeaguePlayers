@@ -108,7 +108,7 @@ describe('InviteTeamMembers', () => {
     it('shows the page title', () => {
         renderPage();
 
-        expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Invite Team Members');
+        expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Invite Teammates');
     });
 
     it('shows one card per captained team whose season is open', () => {

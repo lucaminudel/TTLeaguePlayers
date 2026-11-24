@@ -6,6 +6,7 @@ import { drainFrontendEvents } from '../../service/frontend-diagnostics/Frontend
 interface MenuItem {
     label: string;
     path?: string;
+    testId?: string;
     visibleToAuthenticatedPlayerOrCaptain: boolean;
     visibleToAllAuthenticated: boolean;
     visibleToAuthenticatedClubManager: boolean;
@@ -29,8 +30,9 @@ export const MainMenu: React.FC = () => {
             visibleToUnauthenticated: true
         },
         {
-            label: 'Matches & Kudos',
+            label: 'Matches',
             path: '/kudos',
+            testId: 'main-menu-nav-matches-and-kudos',
             visibleToAuthenticatedPlayerOrCaptain: true,
             visibleToAllAuthenticated: false,
             visibleToAuthenticatedClubManager: false,
@@ -47,8 +49,9 @@ export const MainMenu: React.FC = () => {
             visibleToUnauthenticated: false
         },
         {
-            label: 'Invite Team Members',
+            label: 'Invite Teammates',
             path: '/invite-team-members',
+            testId: 'main-menu-nav-invite-team-members',
             visibleToAuthenticatedPlayerOrCaptain: false,
             visibleToAllAuthenticated: false,
             visibleToAuthenticatedClubManager: false,
@@ -56,8 +59,9 @@ export const MainMenu: React.FC = () => {
             visibleToUnauthenticated: false
         },
         {
-            label: 'My Club Teams',
+            label: 'My Club',
             path: '/my-club-teams',
+            testId: 'main-menu-nav-my-club-teams',
             visibleToAuthenticatedPlayerOrCaptain: false,
             visibleToAllAuthenticated: false,
             visibleToAuthenticatedClubManager: true,
@@ -244,7 +248,7 @@ export const MainMenu: React.FC = () => {
                                         to={item.path ?? '#'}
                                         className={`text-2xl font-bold transition-colors block py-0.5 ${isClubManagerOnly ? 'text-club-manager-accent hover:text-action-accent' : 'text-main-text hover:text-action-accent'}`}
                                         onClick={toggleMenu}
-                                        data-testid={`main-menu-nav-${item.label.toLowerCase().replace(/\s*&\s*/g, '-and-').replace(/\s+/g, '-')}`}
+                                        data-testid={item.testId ?? `main-menu-nav-${item.label.toLowerCase().replace(/\s*&\s*/g, '-and-').replace(/\s+/g, '-')}`}
                                     >
                                         {item.label}
                                     </Link>
