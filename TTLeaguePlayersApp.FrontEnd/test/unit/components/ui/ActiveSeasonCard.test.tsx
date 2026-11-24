@@ -123,6 +123,10 @@ describe('ActiveSeasonCard Compare', () => {
         expect(mockNavigate).toHaveBeenCalledExactlyOnceWith('/team-compare', {
             state: { league: 'TEST', season: '2025', team_division: 'Division 1', team_name: 'Test Team', opponent_team_name: 'Next Opponent' },
         });
+        fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
+        expect(mockNavigate).toHaveBeenLastCalledWith('/table-forecast', {
+            state: { league: 'TEST', season: '2025', team_division: 'Division 1', team_name: 'Test Team', opponent_team_name: 'Next Opponent' },
+        });
     });
 
     it.each([
@@ -140,6 +144,7 @@ describe('ActiveSeasonCard Compare', () => {
 
         await waitFor(() => { expect(screen.getByTestId('active-season-next-match')).toHaveTextContent('Next Opponent'); });
         expect(screen.queryByRole('button', { name: 'Compare' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Forecast' })).not.toBeInTheDocument();
     });
 
     it('hides Compare when the only fixture is in the previous slot despite its Today heading', async () => {

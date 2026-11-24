@@ -1,0 +1,15 @@
+.forecast-subtitle { color: #c8c9c7; margin: 0 0 12px; font-size: 17px; }
+.forecast-table { background: #222; border: 2px solid #555; border-radius: 12px; box-shadow: 0 4px 0 #111; overflow: hidden; text-align: left; }
+.forecast-table table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
+.forecast-position { width: 8%; } .forecast-team { width: 44%; } .forecast-sg { width: 8%; } .forecast-rw { width: 15%; } .forecast-rs { width: 10%; } .forecast-fpf { width: 15%; }
+.forecast-table th, .forecast-table td { padding: 7px 3px; text-align: right; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.forecast-table th:first-child, .forecast-table td:first-child { padding-left: 5px; text-align: left; }
+.forecast-table th:nth-child(2), .forecast-table td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+.forecast-table td:nth-child(2) { font-size: 12px; }
+.forecast-table th:last-child, .forecast-table td:last-child { padding-right: 5px; }
+.forecast-table thead { color: #c8c9c7; background: #292929; }
+.forecast-table th { font-size: 12px; font-weight: 700; border-bottom: 1px solid #555; white-space: nowrap; }
+.forecast-table tbody tr + tr { border-top: 1px solid #404040; }
+.forecast-table td:last-child { color: #49c52d; font-weight: 700; }
+.forecast-empty { padding: 18px; color: #c8c9c7; }
+@media (max-width: 340px) { .forecast-table table { font-size: 13px; } .forecast-table th { font-size: 11px; } .forecast-table th, .forecast-table td { padding-left: 2px; padding-right: 2px; } }

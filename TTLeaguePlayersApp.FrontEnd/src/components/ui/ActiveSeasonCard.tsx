@@ -270,6 +270,12 @@ export const ActiveSeasonCard: React.FC<ActiveSeasonCardProps> = ({ season, proc
                                         >
                                             Compare
                                         </Button>
+                                        <Button
+                                            onClick={() => { void navigate('/table-forecast', { state: compareSelection }); }}
+                                            data-testid="forecast-button"
+                                        >
+                                            Forecast
+                                        </Button>
                                     </div>
                                 )}
                             </div>
