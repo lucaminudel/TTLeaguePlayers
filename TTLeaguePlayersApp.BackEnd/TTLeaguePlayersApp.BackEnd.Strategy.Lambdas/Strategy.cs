@@ -55,7 +55,9 @@ internal static class Strategy
         else
         {
             foreach (var team in teams.Select(pair => pair.Value?.AsObject() ?? throw new InvalidDataException("Invalid Strategy team.")))
-                foreach (var key in team.Select(pair => pair.Key).Where(key => key is not ("recentStrengthGroup" or "finalPointsForecast")).ToArray())
+                foreach (var key in team.Select(pair => pair.Key)
+                    .Where(key => key is not ("recentStrengthGroup" or "finalPointsForecast" or "recentWinsPercentage" or "recentStrength"))
+                    .ToArray())
                     team[key] = null;
         }
 

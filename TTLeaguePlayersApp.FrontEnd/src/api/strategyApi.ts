@@ -48,11 +48,12 @@ export interface TeamComparisonSelection extends StrategySelection { team_name: 
 const divisionNullFields = ['teamsLookbackPeriod', 'playersLookbackPeriod', 'strengthGroupsGaps',
     'payOffMatrix', 'bonusPointsPerMatchPlayed'];
 const comparisonTeamIntegers = ['played', 'points'];
-const comparisonTeamNumbers = ['winPercentage', 'recentWinsPercentage', 'weightedAveragePlayersRecentStrength',
+const forecastTeamNumbers = ['recentWinsPercentage', 'recentStrength'];
+const comparisonOnlyTeamNumbers = ['winPercentage', 'weightedAveragePlayersRecentStrength',
     'playersRecentStrengthCoefficientOfVariation', 'averagePlayersRecentStrength',
-    'averagePlayersRecentStrengthCoefficientOfVariation', 'recentStrength'];
+    'averagePlayersRecentStrengthCoefficientOfVariation'];
 const projectionNullFields = ['name', 'players', 'playersWithUnknownStrengthCount',
-    ...comparisonTeamIntegers, ...comparisonTeamNumbers];
+    ...comparisonTeamIntegers, ...comparisonOnlyTeamNumbers];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -74,14 +75,15 @@ function isStrategyPlayer(value: unknown): boolean {
 }
 
 function isStrategyTeam(value: unknown, isComparison: boolean): boolean {
-    if (!isRecord(value) || !nullableInteger(value.recentStrengthGroup) || !nullableInteger(value.finalPointsForecast)) {
+    if (!isRecord(value) || !nullableInteger(value.recentStrengthGroup) || !nullableInteger(value.finalPointsForecast) ||
+        !forecastTeamNumbers.every(field => nullableNumber(value[field]))) {
         return false;
     }
     if (!isComparison) return projectionNullFields.every(field => value[field] === null);
 
     return typeof value.name === 'string' && Number.isInteger(value.playersWithUnknownStrengthCount) &&
         comparisonTeamIntegers.every(field => nullableInteger(value[field])) &&
-        comparisonTeamNumbers.every(field => nullableNumber(value[field])) &&
+        comparisonOnlyTeamNumbers.every(field => nullableNumber(value[field])) &&
         isRecord(value.players) && Object.values(value.players).every(isStrategyPlayer);
 }
 
@@ -121,9 +123,12 @@ function validateResponse(value: unknown, selection: StrategySelection | TeamCom
     return value;
 }
 
-const STRATEGY_CACHE_SCHEMA_VERSION = 2;
+const strategyCacheSchemaVersions = {
+    'team-comparisons': 2,
+    'table-projections': 3,
+};
 
-async function getStrategy(route: string, selection: StrategySelection | TeamComparisonSelection, accountId: string,
+async function getStrategy(route: keyof typeof strategyCacheSchemaVersions, selection: StrategySelection | TeamComparisonSelection, accountId: string,
     signal?: AbortSignal): Promise<StrategyResponse> {
     if (signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
     const params = new URLSearchParams({ league: selection.league, season: selection.season, team_division: selection.team_division });
@@ -133,11 +138,12 @@ async function getStrategy(route: string, selection: StrategySelection | TeamCom
     }
     const endpoint = `/strategy/${route}?${params.toString()}`;
     const key = `strategy_v1_${JSON.stringify([accountId, route, params.toString()])}`;
+    const schemaVersion = strategyCacheSchemaVersions[route];
     try {
         const cached = localStorage.getItem(key);
         if (cached) {
             const entry = JSON.parse(cached) as { schemaVersion?: unknown; timestamp?: unknown; data?: unknown };
-            if (entry.schemaVersion === STRATEGY_CACHE_SCHEMA_VERSION && typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp)) {
+            if (entry.schemaVersion === schemaVersion && typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp)) {
                 const data = validateResponse(entry.data, selection);
                 const age = getClockTime().getTime() - entry.timestamp;
                 if (age >= 0 && age < data.cache_expires_in_hours * 3_600_000) return data;
@@ -150,7 +156,7 @@ async function getStrategy(route: string, selection: StrategySelection | TeamCom
     const data = validateResponse(response, selection);
     if (signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
     try {
-        localStorage.setItem(key, JSON.stringify({ schemaVersion: STRATEGY_CACHE_SCHEMA_VERSION, timestamp: getClockTime().getTime(), data }));
+        localStorage.setItem(key, JSON.stringify({ schemaVersion, timestamp: getClockTime().getTime(), data }));
     } catch {
         console.warn('Failed to save Strategy response to cache');
     }

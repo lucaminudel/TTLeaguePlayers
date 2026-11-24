@@ -1,17 +1,33 @@
 using Amazon.Lambda.TestUtilities;
-using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
-using TTLeaguePlayersApp.BackEnd.Strategy.DataStore;
-using TTLeaguePlayersApp.BackEnd.Tests;
-using Xunit;
 using Amazon.Lambda.APIGatewayEvents;
+
+using TTLeaguePlayersApp.BackEnd.Tests;
 using TTLeaguePlayersApp.BackEnd.APIGateway;
+using TTLeaguePlayersApp.BackEnd.Strategy.DataStore;
+using TTLeaguePlayersApp.BackEnd.Configuration.DataStore;
+using Xunit;
 
 namespace TTLeaguePlayersApp.BackEnd.Strategy.Lambdas.Tests;
 
 public sealed class StrategyCacheTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 22, 12, 0, 0, TimeSpan.Zero);
-    private const string Json = """{"Division 4":{"name":"Division 4","strengthGroupsCount":2,"teams":{"Home":{"name":"Home","players":{"One":{"name":"One"}},"recentStrengthGroup":1,"finalPointsForecast":20},"Away":{"name":"Away","players":{},"recentStrengthGroup":2,"finalPointsForecast":30},"Other":{"name":"Other","players":{},"recentStrengthGroup":1,"finalPointsForecast":10}},"bonusPointsPerMatchPlayed":3},"Division 5":{"name":"Division 5","teams":{}}}""";
+    private const string Json = """
+        {
+          "Division 4": {
+            "name": "Division 4", "strengthGroupsCount": 2, "bonusPointsPerMatchPlayed": 3,
+            "teams": {
+              "Home": { "name": "Home", "players": { "One": { "name": "One" } }, "recentStrengthGroup": 1, "finalPointsForecast": 20,
+                        "recentWinsPercentage": 62.5, "recentStrength": 0 },
+              "Away": { "name": "Away", "players": {}, "recentStrengthGroup": 2, "finalPointsForecast": 30,
+                        "recentWinsPercentage": 0, "recentStrength": 51.25 },
+              "Other": { "name": "Other", "players": {}, "recentStrengthGroup": 1, "finalPointsForecast": 10,
+                         "recentWinsPercentage": null, "recentStrength": null }
+            }
+          },
+          "Division 5": { "name": "Division 5", "teams": {} }
+        }
+        """;
 
     [Theory]
     [InlineData(23, false)]
@@ -177,7 +193,17 @@ public sealed class StrategyCacheTests
         Assert.NotNull(comparisonTeams["Home"]!["players"]);
         Assert.Equal(3, projectedTeams.Count);
         Assert.Null(projectedTeams["Home"]!["players"]);
+        Assert.Equal(1, projectedTeams["Home"]!["recentStrengthGroup"]!.GetValue<int>());
         Assert.Equal(20, projectedTeams["Home"]!["finalPointsForecast"]!.GetValue<int>());
+        Assert.Equal(62.5m, projectedTeams["Home"]!["recentWinsPercentage"]!.GetValue<decimal>());
+        Assert.Equal(0m, projectedTeams["Home"]!["recentStrength"]!.GetValue<decimal>());
+        Assert.Equal(0m, projectedTeams["Away"]!["recentWinsPercentage"]!.GetValue<decimal>());
+        Assert.Equal(51.25m, projectedTeams["Away"]!["recentStrength"]!.GetValue<decimal>());
+        var other = projectedTeams["Other"]!.AsObject();
+        Assert.True(other.ContainsKey("recentWinsPercentage"));
+        Assert.True(other.ContainsKey("recentStrength"));
+        Assert.Null(other["recentWinsPercentage"]);
+        Assert.Null(other["recentStrength"]);
         Assert.Null(projection.Body!["divisions"]!["Division 4"]!["bonusPointsPerMatchPlayed"]);
         Assert.Equal("CLTTL", projection.Body!["league"]!.GetValue<string>());
         Assert.Equal(2, observer.SecurityErrors.Count);

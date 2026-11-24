@@ -21,6 +21,19 @@ const division = {
 };
 const response = { league: 'League A', season: '2026', cache_expires_in_hours: 0.5,
     divisions: { 'Division 1': { ...division, teams: { 'Team A': projectedTeam, 'Team B': { ...projectedTeam, recentStrengthGroup: null, finalPointsForecast: null } } } } };
+const forecastMetricsResponse = {
+    ...response,
+    divisions: {
+        'Division 1': {
+            ...division,
+            teams: {
+                'Team A': { ...projectedTeam, recentWinsPercentage: 62.5, recentStrength: 0 },
+                'Team B': { ...projectedTeam, recentWinsPercentage: 0, recentStrength: 51.25 },
+                'Team C': projectedTeam,
+            },
+        },
+    },
+};
 const comparisonResponse = { ...response,
     divisions: { 'Division 1': { ...division, teams: { 'Team A': team, 'Team B': { ...team, name: 'Team B', recentStrengthGroup: null, finalPointsForecast: null } } } } };
 
@@ -74,13 +87,25 @@ describe('Strategy API', () => {
 
     it('replaces an old schema in the same cache entry after a successful fetch', async () => {
         const key = `strategy_v1_${JSON.stringify(['account1', 'table-projections', 'league=League+A&season=2026&team_division=Division+1'])}`;
-        localStorage.setItem(key, JSON.stringify({ timestamp: Date.parse('2026-01-01T00:00:00Z'), data: response }));
-        await strategyApi.getTableProjections(selection, 'account1');
+        localStorage.setItem(key, JSON.stringify({ schemaVersion: 2, timestamp: Date.parse('2026-01-01T00:00:00Z'), data: response }));
+        vi.mocked(apiFetch).mockResolvedValue(forecastMetricsResponse);
+
+        await expect(strategyApi.getTableProjections(selection, 'account1')).resolves.toEqual(forecastMetricsResponse);
+
         expect(apiFetch).toHaveBeenCalledOnce();
         expect(localStorage.length).toBe(1);
-        expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ schemaVersion: 2, data: response });
-        await strategyApi.getTableProjections(selection, 'account1');
+        expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ schemaVersion: 3, data: forecastMetricsResponse });
+        await expect(strategyApi.getTableProjections(selection, 'account1')).resolves.toEqual(forecastMetricsResponse);
         expect(apiFetch).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a fresh version 2 comparison in the cache', async () => {
+        const params = 'league=League+A&season=2026&team_division=Division+1&team_name=Team+A&opponent_team_name=Team+B';
+        const key = `strategy_v1_${JSON.stringify(['account1', 'team-comparisons', params])}`;
+        localStorage.setItem(key, JSON.stringify({ schemaVersion: 2, timestamp: Date.parse('2026-01-01T00:00:00Z'), data: comparisonResponse }));
+
+        await expect(strategyApi.getTeamComparisons(comparison, 'account1')).resolves.toEqual(comparisonResponse);
+        expect(apiFetch).not.toHaveBeenCalled();
     });
 
     it('waits for the backend after freshness expires and stores the returned response', async () => {
@@ -105,6 +130,7 @@ describe('Strategy API', () => {
         { ...response.divisions['Division 1'], bonusPointsPerMatchPlayed: 1 },
         { ...division, teams: { 'Team A': { ...projectedTeam, players: undefined } } },
         { ...division, teams: { 'Team A': { ...projectedTeam, points: 2 } } },
+        { ...division, teams: { 'Team A': { ...projectedTeam, winPercentage: 50 } } },
         { ...division, teams: { 'Team A': { ...projectedTeam, players: { Ada: player } } } },
         { ...division, teams: { 'Team A': { ...projectedTeam, recentStrengthGroup: 1.5 } } },
         { ...division, teams: { 'Team A': { ...projectedTeam, finalPointsForecast: Infinity } } },
@@ -192,6 +218,7 @@ describe('Strategy API', () => {
     it.each([
         { ...team, played: {} },
         { ...team, played: 1.5 },
+        { ...team, winPercentage: 'bad' },
         { ...team, playersWithUnknownStrengthCount: null },
         { ...team, playersWithUnknownStrengthCount: 1.5 },
         { ...team, players: { Ada: { ...player, recentSetsPlayed: 'bad' } } },
@@ -213,6 +240,18 @@ describe('Strategy API', () => {
 
     it('accepts a projection with null comparison fields', async () => {
         await expect(strategyApi.getTableProjections(selection, 'account1')).resolves.toEqual(response);
+    });
+
+    it.each(['recentWinsPercentage', 'recentStrength'])('rejects invalid %s in a fresh projection before caching it', async field => {
+        for (const invalid of [undefined, '62.5', Infinity]) {
+            vi.mocked(apiFetch).mockResolvedValueOnce({
+                ...response,
+                divisions: { 'Division 1': { ...division, teams: { 'Team A': { ...projectedTeam, [field]: invalid } } } },
+            });
+
+            await expect(strategyApi.getTableProjections(selection, 'account1')).rejects.toThrow('Invalid Strategy response');
+            expect(localStorage.length).toBe(0);
+        }
     });
 
     it('fetches rather than using a cache entry dated in the future', async () => {
@@ -250,7 +289,7 @@ describe('Strategy API', () => {
 
     it('replaces a fresh cached projection that does not match the backend wire shape', async () => {
         const key = `strategy_v1_${JSON.stringify(['account1', 'table-projections', 'league=League+A&season=2026&team_division=Division+1'])}`;
-        localStorage.setItem(key, JSON.stringify({ schemaVersion: 2, timestamp: Date.parse('2026-01-01T00:00:00Z'), data: comparisonResponse }));
+        localStorage.setItem(key, JSON.stringify({ schemaVersion: 3, timestamp: Date.parse('2026-01-01T00:00:00Z'), data: comparisonResponse }));
         await expect(strategyApi.getTableProjections(selection, 'account1')).resolves.toEqual(response);
         expect(apiFetch).toHaveBeenCalledOnce();
         expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ data: response });
@@ -258,7 +297,7 @@ describe('Strategy API', () => {
 
     it('refreshes a cache entry with an invalid timestamp', async () => {
         const key = `strategy_v1_${JSON.stringify(['account1', 'table-projections', 'league=League+A&season=2026&team_division=Division+1'])}`;
-        localStorage.setItem(key, JSON.stringify({ schemaVersion: 2, timestamp: 'invalid', data: response }).replace('"invalid"', '1e400'));
+        localStorage.setItem(key, JSON.stringify({ schemaVersion: 3, timestamp: 'invalid', data: response }).replace('"invalid"', '1e400'));
         await expect(strategyApi.getTableProjections(selection, 'account1')).resolves.toEqual(response);
         expect(apiFetch).toHaveBeenCalledOnce();
     });
