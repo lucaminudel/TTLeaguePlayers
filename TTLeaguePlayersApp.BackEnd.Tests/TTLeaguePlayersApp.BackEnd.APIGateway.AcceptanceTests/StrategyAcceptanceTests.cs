@@ -15,6 +15,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
 {
     private const string TestUserEmail = "test_already_registered@user.test";
     private const string TestUserPassword = "aA1!56789012";
+    private static readonly string[] StrategyItemTypes = ["SNAPSHOT", "REFRESH_LEASE"];
 
     private readonly HttpClient _httpClient;
     private readonly IAmazonCognitoIdentityProvider _cognitoClient;
@@ -37,15 +38,14 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
     {
         try
         {
-            if (_strategyRequestInvoked && RunningAgainst.ALocalEnvironmentIsTrue())
+            if (_strategyRequestInvoked)
             {
-                var config = new Configuration.DataStore.Loader().GetEnvironmentVariables().DynamoDB;
-                var localUrl = new UriBuilder(config.ServiceLocalUrl!) { Host = "127.0.0.1" }.Uri;
-                using var client = new AmazonDynamoDBClient(new BasicAWSCredentials("local", "local"),
-                    new AmazonDynamoDBConfig { ServiceURL = localUrl.ToString() });
-                var tableName = $"ttleague-strategy-{config.TablesNameSuffix}";
-                await client.DeleteItemAsync(new DeleteItemRequest { TableName = tableName, Key = StrategyKey("SNAPSHOT") });
-                await client.DeleteItemAsync(new DeleteItemRequest { TableName = tableName, Key = StrategyKey("REFRESH_LEASE") });
+                var (client, tableName) = OpenLocalStrategyTable();
+                using (client)
+                {
+                    foreach (var itemType in StrategyItemTypes)
+                        await client.DeleteItemAsync(new DeleteItemRequest { TableName = tableName, Key = StrategyKey(itemType) });
+                }
             }
         }
         finally
@@ -53,6 +53,34 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
             _httpClient.Dispose();
             _cognitoClient.Dispose();
         }
+    }
+
+    private static async Task AssertStrategyCacheIsEmptyAsync()
+    {
+        var (client, tableName) = OpenLocalStrategyTable();
+        using (client)
+        {
+            foreach (var itemType in StrategyItemTypes)
+            {
+                var result = await client.GetItemAsync(new GetItemRequest
+                {
+                    TableName = tableName,
+                    Key = StrategyKey(itemType),
+                    ConsistentRead = true
+                });
+                Assert.True(result.Item is null or { Count: 0 },
+                    $"Expected no Strategy {itemType} for CLTTL/2026-2027 in {tableName} before the acceptance test.");
+            }
+        }
+    }
+
+    private static (AmazonDynamoDBClient Client, string TableName) OpenLocalStrategyTable()
+    {
+        var config = new Configuration.DataStore.Loader().GetEnvironmentVariables().DynamoDB;
+        var localUrl = new UriBuilder(config.ServiceLocalUrl!) { Host = "127.0.0.1" }.Uri;
+        var client = new AmazonDynamoDBClient(new BasicAWSCredentials("local", "local"),
+            new AmazonDynamoDBConfig { ServiceURL = localUrl.ToString() });
+        return (client, $"ttleague-strategy-{config.TablesNameSuffix}");
     }
 
     private static Dictionary<string, AttributeValue> StrategyKey(string itemType) => new()
@@ -108,6 +136,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
     [Trait("Cognito", "Live")]
     public async Task GET_TeamComparisons_ReturnsOnlySelectedTeams()
     {
+        await AssertStrategyCacheIsEmptyAsync();
         await AuthenticateAsync();
 
         _strategyRequestInvoked = true;
@@ -137,6 +166,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
     [Trait("Cognito", "Live")]
     public async Task GET_TableProjections_ReturnsSelectedDivisionWithoutPlayers()
     {
+        await AssertStrategyCacheIsEmptyAsync();
         await AuthenticateAsync();
 
         _strategyRequestInvoked = true;

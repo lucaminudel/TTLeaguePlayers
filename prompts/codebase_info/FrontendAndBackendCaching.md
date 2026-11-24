@@ -145,3 +145,16 @@ Snapshot age is measured from its successful publication time.
 Successful responses include league, season, and cache_expires_in_hours for the snapshot returned. Each endpoint filters the shared season JSON to its own division and teams. The API Lambda has a 60-second timeout and the Gateway integration remains at 29 seconds. Dev verification covers cache boundaries, lease contention, and the endpoint projections. Hosted post-timeout publication requires separate verification.
 
 The shared cache operation records `GET STRATEGY DATA WITH CACHE` at entry and `GET STRATEGY DATA WITH CACHE COMPLETED` on a runtime-error-free return. The completion's `parameters.Outcome` is `CACHE_HIT`, `REFRESHED`, or `REFRESH_IN_PROGRESS`. A handled refresh error instead records `STALE_CACHE_FALLBACK` or `RETRY_LATER` in the error's `parameters.Outcome`, without a cache completion event. The endpoint handlers and gateway record their own completion events.
+
+## Strategy browser cache
+
+The Strategy client keeps a separate entry for each endpoint: team compare and table projection. A
+successful response supplies `cache_expires_in_hours`, measured from the browser's successful write;
+reads do not reset the timestamp. The response is usable only while that duration remains. Zero hours
+expires immediately. At or after expiry every call waits for the backend, which decides whether to
+return fresh data, a stale snapshot or a retry response. A failed fetch does not make expired browser
+data usable or extend its lifetime.
+
+The schema version is stored within the entry rather than in a new key. An entry from an older schema
+is not used; the next successful response replaces it at the same key. Route, account and selection
+remain isolated. Other frontend caches continue to use their documented stale-while-revalidate windows.

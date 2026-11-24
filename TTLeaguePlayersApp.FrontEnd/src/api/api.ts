@@ -52,7 +52,8 @@ export interface TelemetryEvent {
 
 export const telemetry = {
     log: (event: TelemetryEvent) => {
-        const flag = (event.status ?? 0) >= 200 && (event.status ?? 0) < 300 ? '✅' : '❌';
+        const status = event.status ?? 0;
+        const flag = !event.error && status >= 200 && status < 300 ? '✅' : '❌';
         console.log(
             `[API Telemetry] ${flag} ${event.method} ${event.endpoint} | ` +
             `Status: ${String(event.status ?? 'Error')} | Duration: ${String(event.durationMs)}ms | ` +
@@ -114,17 +115,36 @@ export async function apiFetch<T>(
     endpoint: string,
     options: RequestInit = {},
     timeoutMs: number = DEFAULT_TIMEOUT_MS,
-    maxRetries: number = DEFAULT_MAX_RETRIES
+    maxRetries: number = DEFAULT_MAX_RETRIES,
+    policy?: 'strategy'
 ): Promise<T> {
     const url = `${baseUrl}${endpoint}`;
     const method = (options.method ?? 'GET').toUpperCase();
 
+    const strategy = policy === 'strategy' ? { started: Date.now(), refreshedAuthentication: false, lastError: undefined as GeneralApiError | undefined } : undefined;
+    if (strategy) maxRetries = 2;
     let attempt = 0;
     let lastStatus: number | undefined = undefined;
     const requestStartTime = Date.now();
 
 
     while (attempt <= maxRetries) {
+        if (strategy) {
+            try {
+                const result = await strategyAttempt(baseUrl, endpoint, options, strategy, attempt);
+                if (result.done) return result.value as T;
+                attempt++;
+                continue;
+            } catch (error) {
+                const cancelled = typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
+                const status = error instanceof GeneralApiError ? error.status : undefined;
+                if (!cancelled && (status === undefined || status === 200 || status >= 500)) {
+                    telemetry.log({ endpoint, method, status, durationMs: Date.now() - strategy.started, attempt,
+                        error: error instanceof Error ? error.message : 'Strategy request failed' });
+                }
+                throw error;
+            }
+        }
         const controller = new AbortController();
         const timeoutId = setTimeout(() => { controller.abort(); }, timeoutMs);
 
@@ -245,4 +265,90 @@ export async function apiFetch<T>(
     }
 
     throw new GeneralApiError(`Max retries reached for ${endpoint} after ${String(maxRetries)} attempts`, lastStatus);
+}
+
+const STRATEGY_ATTEMPT_MS = 35_000;
+const STRATEGY_TOTAL_MS = 120_000;
+const STRATEGY_DELAY_MS = 15_000;
+
+function abortError(): DOMException {
+    return new DOMException('Request aborted', 'AbortError');
+}
+
+function bounded<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+    return new Promise((resolve, reject) => {
+        if (signal.aborted) { reject(abortError()); return; }
+        const abort = () => { reject(abortError()); };
+        signal.addEventListener('abort', abort, { once: true });
+        operation.then(resolve, reject).finally(() => { signal.removeEventListener('abort', abort); }).catch(() => undefined);
+    });
+}
+
+async function strategyAttempt(baseUrl: string, endpoint: string, options: RequestInit,
+    state: { started: number; refreshedAuthentication: boolean; lastError: GeneralApiError | undefined },
+    attempt: number): Promise<{ done: true; value: unknown } | { done: false }> {
+    const caller = options.signal;
+    const started = state.started;
+    if (caller?.aborted) throw abortError();
+    const remaining = STRATEGY_TOTAL_MS - (Date.now() - started);
+    if (remaining <= 0) throw state.lastError ?? new GeneralApiError('Strategy request timed out');
+    const controller = new AbortController();
+    const cancel = () => { controller.abort(); };
+    caller?.addEventListener('abort', cancel, { once: true });
+    const timer = setTimeout(cancel, Math.min(STRATEGY_ATTEMPT_MS, remaining));
+    let delay = STRATEGY_DELAY_MS;
+    try {
+        const headers: Record<string, string> = { ...API_HEADERS, ...(options.headers as Record<string, string> | undefined) };
+        if (getAuthToken) {
+            const token = await bounded(getAuthToken(), controller.signal);
+            if (token) headers.Authorization = `Bearer ${token}`;
+        }
+        const response = await bounded(fetch(`${baseUrl}${endpoint}`, { ...options, headers, signal: controller.signal }), controller.signal);
+        let body: string;
+        try {
+            body = await bounded(response.text(), controller.signal);
+        } catch (error) {
+            if (response.status === 404) {
+                throw new GeneralApiError('Strategy selection not found', response.status);
+            }
+            throw error;
+        }
+        if (response.status === 401 && !state.refreshedAuthentication && attempt < 2 && getAuthToken) {
+            await bounded(getAuthToken(), controller.signal);
+            state.refreshedAuthentication = true;
+            return { done: false };
+        }
+        if (response.status === 202 || !response.ok) {
+            let message = body || `Failed to fetch ${endpoint}: ${String(response.status)} ${response.statusText}`;
+            try { const parsed = JSON.parse(body) as ApiError; message = parsed.message ?? parsed.error ?? message; } catch { /* Gateway responses may be plain text. */ }
+            state.lastError = new GeneralApiError(message, response.status, body);
+            if (!(response.status === 202 || RETRYABLE_STATUS_CODES.includes(response.status)) || attempt === 2) throw state.lastError;
+            delay = getRetryAfterMs(response) ?? STRATEGY_DELAY_MS;
+        } else {
+            try {
+                const data = JSON.parse(body) as unknown;
+                return { done: true, value: data };
+            } catch {
+                throw new GeneralApiError('Invalid JSON response', response.status, body);
+            }
+        }
+    } catch (error) {
+        if (caller?.aborted) throw abortError();
+        if (error instanceof GeneralApiError) throw error;
+        if (!(error instanceof TypeError) && !(typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError')) throw error;
+        state.lastError = new GeneralApiError(error instanceof TypeError ? 'Connection error' : 'Strategy request timed out', undefined, error);
+        if (attempt === 2) throw state.lastError;
+    } finally {
+        clearTimeout(timer);
+        caller?.removeEventListener('abort', cancel);
+    }
+    const remainingAfterAttempt = STRATEGY_TOTAL_MS - (Date.now() - started);
+    if (delay >= remainingAfterAttempt) throw state.lastError;
+    await new Promise<void>((resolve, reject) => {
+        if (caller?.aborted) { reject(abortError()); return; }
+        const abort = () => { clearTimeout(wait); reject(abortError()); };
+        const wait = setTimeout(() => { caller?.removeEventListener('abort', abort); resolve(); }, delay);
+        caller?.addEventListener('abort', abort, { once: true });
+    });
+    return { done: false };
 }

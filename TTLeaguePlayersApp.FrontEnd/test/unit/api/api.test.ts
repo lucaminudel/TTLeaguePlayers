@@ -468,3 +468,366 @@ describe('apiFetch', () => {
         }));
     });
 });
+
+describe('API telemetry console formatting', () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it.each([
+        { error: undefined, icon: '✅' },
+        { error: 'Invalid JSON response', icon: '❌' },
+    ])('shows $icon for HTTP 200 with error $error', async ({ error, icon }) => {
+        const { telemetry } = await import('../../../src/api/api');
+        const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+        telemetry.log({ endpoint: '/strategy', method: 'GET', status: 200, durationMs: 12, attempt: 0, error });
+
+        const details = error ? `Error: ${error}` : '';
+        expect(log).toHaveBeenCalledExactlyOnceWith(
+            `[API Telemetry] ${icon} GET /strategy | Status: 200 | Duration: 12ms | Attempt: 1 | ${details}`,
+        );
+    });
+});
+
+describe('Strategy polling', () => {
+    beforeEach(async () => {
+        vi.resetModules();
+        api = await import('../../../src/api/api');
+        vi.useFakeTimers();
+        vi.stubGlobal('fetch', vi.fn());
+        vi.spyOn(api.telemetry, 'log').mockImplementation(() => undefined);
+        api.setAuthTokenProvider(vi.fn().mockResolvedValue(null));
+    });
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+    it('waits for Retry-After after a pending response before the next GET', async () => {
+        const fetchMock = vi.mocked(fetch);
+        fetchMock.mockResolvedValueOnce(new Response('{"code":"strategy_refresh_in_progress"}', { status: 202, headers: { 'Retry-After': '2' } }))
+            .mockResolvedValueOnce(new Response('{"value":1}', { status: 200 }));
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        await vi.advanceTimersByTimeAsync(1999);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1);
+        await expect(result).resolves.toEqual({ value: 1 });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('cancels a retry wait without issuing another request', async () => {
+        vi.mocked(fetch).mockResolvedValue(new Response('timeout', { status: 504 }));
+        const controller = new AbortController();
+        const result = api.apiFetch('https://api.test', '/strategy', { signal: controller.signal }, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ name: 'AbortError' });
+        await vi.advanceTimersByTimeAsync(1);
+        controller.abort();
+        await rejection;
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('returns terminal error details without retrying', async () => {
+        vi.mocked(fetch).mockResolvedValue(new Response('{"message":"missing","request_id":"abc"}', { status: 404 }));
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toMatchObject({ status: 404, message: 'missing', response: '{"message":"missing","request_id":"abc"}' });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { name: 'interrupted', readBody: () => Promise.reject(new TypeError('connection lost')) },
+        { name: 'stalled', readBody: () => new Promise<string>(() => undefined) },
+    ])('keeps a terminal 404 when its body is $name', async ({ readBody }) => {
+        const response = new Response('', { status: 404 });
+        vi.spyOn(response, 'text').mockImplementation(readBody);
+        vi.mocked(fetch).mockResolvedValue(response);
+
+        const error = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')
+            .catch((failure: unknown) => failure);
+        await vi.advanceTimersByTimeAsync(120_000);
+
+        expect(await error).toMatchObject({ status: 404, message: 'Strategy selection not found' });
+        expect(fetch).toHaveBeenCalledOnce();
+        expect(api.telemetry.log).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('preserves caller cancellation while reading a 404 body', async () => {
+        const response = new Response('', { status: 404 });
+        const readBody = vi.spyOn(response, 'text').mockImplementation(() => new Promise<string>(() => undefined));
+        vi.mocked(fetch).mockResolvedValue(response);
+        const controller = new AbortController();
+
+        const error = api.apiFetch('https://api.test', '/strategy', { signal: controller.signal }, 100, 0, 'strategy')
+            .catch((failure: unknown) => failure);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(readBody).toHaveBeenCalledOnce();
+        controller.abort();
+
+        expect(await error).toMatchObject({ name: 'AbortError' });
+        expect(fetch).toHaveBeenCalledOnce();
+        expect(api.telemetry.log).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('retries an interrupted successful response body', async () => {
+        const response = new Response('', { status: 200 });
+        vi.spyOn(response, 'text').mockRejectedValue(new TypeError('connection lost'));
+        vi.mocked(fetch).mockResolvedValueOnce(response)
+            .mockResolvedValueOnce(new Response('{"value":1}', { status: 200 }));
+
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        await vi.advanceTimersByTimeAsync(15_000);
+
+        await expect(result).resolves.toEqual({ value: 1 });
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(api.telemetry.log).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('uses a 15 second fallback and preserves the final 504 after three attempts', async () => {
+        vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response('gateway timeout', { status: 504 })));
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ status: 504, response: 'gateway timeout' });
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(fetch).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(1);
+        await rejection;
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('aborts each slow request before a sequential retry', async () => {
+        const signals: AbortSignal[] = [];
+        vi.mocked(fetch).mockImplementation((_url, init) => {
+            if (init?.signal) signals.push(init.signal);
+            return new Promise<Response>(() => undefined);
+        });
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ message: 'Strategy request timed out' });
+        await vi.advanceTimersByTimeAsync(35_000);
+        expect(signals[0].aborted).toBe(true);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(50_000);
+        expect(signals[1].aborted).toBe(true);
+        await vi.advanceTimersByTimeAsync(35_000);
+        await rejection;
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(signals[2].aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('refreshes authentication once within the attempt limit', async () => {
+        const token = vi.fn().mockResolvedValue('token');
+        api.setAuthTokenProvider(token);
+        vi.mocked(fetch).mockResolvedValueOnce(new Response('unauthorized', { status: 401 }))
+            .mockResolvedValueOnce(new Response('{"value":1}', { status: 200 }));
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).resolves.toEqual({ value: 1 });
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(token).toHaveBeenCalledTimes(3);
+        expect(vi.mocked(fetch).mock.calls[1][1]?.headers).toMatchObject({ Authorization: 'Bearer token' });
+    });
+
+    it('aborts an active request immediately on caller cancellation', async () => {
+        let signal: AbortSignal | null | undefined;
+        vi.mocked(fetch).mockImplementation((_url, options) => { signal = options?.signal; return new Promise<Response>(() => undefined); });
+        const controller = new AbortController();
+        const result = api.apiFetch('https://api.test', '/strategy', { signal: controller.signal }, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ name: 'AbortError' });
+        await vi.advanceTimersByTimeAsync(1);
+        controller.abort();
+        await rejection;
+        expect(signal?.aborted).toBe(true);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('does not retry malformed JSON from a successful response', async () => {
+        vi.mocked(fetch).mockResolvedValue(new Response('{bad', { status: 200 }));
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toMatchObject({ status: 200, response: '{bad' });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait past the total deadline for a server retry hint', async () => {
+        vi.mocked(fetch).mockResolvedValue(new Response('busy', { status: 503, headers: { 'Retry-After': '120' } }));
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toMatchObject({ status: 503, response: 'busy' });
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('retries a network failure after the fallback delay and preserves a final network error', async () => {
+        const offline = new TypeError('offline');
+        vi.mocked(fetch).mockRejectedValue(offline);
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ message: 'Connection error', response: offline });
+        await vi.advanceTimersByTimeAsync(30_000);
+        await rejection;
+        expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('preserves an empty terminal server response and its status', async () => {
+        vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 500, statusText: 'Server Error' }));
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toMatchObject({ status: 500, message: 'Failed to fetch /strategy: 500 Server Error', response: '' });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends with the second 401 without another refresh', async () => {
+        const token = vi.fn().mockResolvedValue('token');
+        api.setAuthTokenProvider(token);
+        vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response('unauthorized', { status: 401 })));
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toMatchObject({ status: 401, message: 'unauthorized' });
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(token).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not call the token provider or fetch if already cancelled', async () => {
+        const token = vi.fn().mockResolvedValue('token');
+        api.setAuthTokenProvider(token);
+        const controller = new AbortController();
+        controller.abort();
+        await expect(api.apiFetch('https://api.test', '/strategy', { signal: controller.signal }, 100, 0, 'strategy')).rejects.toMatchObject({ name: 'AbortError' });
+        expect(fetch).not.toHaveBeenCalled();
+        expect(token).not.toHaveBeenCalled();
+    });
+
+    it('accounts for elapsed time before applying a retry hint', async () => {
+        vi.mocked(fetch).mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 30_000));
+            return new Response('busy', { status: 503, headers: { 'Retry-After': '91' } });
+        });
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ status: 503, response: 'busy' });
+        await vi.advanceTimersByTimeAsync(30_000);
+        await rejection;
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes custom headers and a null token to Strategy fetch', async () => {
+        api.setAuthTokenProvider(vi.fn().mockResolvedValue(null));
+        vi.mocked(fetch).mockResolvedValue(new Response('{"value":1}', { status: 200 }));
+        await api.apiFetch('https://api.test', '/strategy?x=1', { headers: { 'X-Test': 'yes' } }, 100, 0, 'strategy');
+        expect(fetch).toHaveBeenCalledWith('https://api.test/strategy?x=1', expect.objectContaining({ headers: { 'Content-Type': 'application/json', 'X-Test': 'yes' } }));
+    });
+
+    it('propagates unexpected fetch errors without retrying', async () => {
+        const error = new RangeError('unexpected');
+        vi.mocked(fetch).mockRejectedValue(error);
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toBe(error);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves caller cancellation during the final active attempt', async () => {
+        vi.mocked(fetch).mockResolvedValueOnce(new Response('busy', { status: 503, headers: { 'Retry-After': '0' } }))
+            .mockResolvedValueOnce(new Response('busy', { status: 503, headers: { 'Retry-After': '0' } }))
+            .mockImplementationOnce(() => new Promise<Response>(() => undefined));
+        const controller = new AbortController();
+        const result = api.apiFetch('https://api.test', '/strategy', { signal: controller.signal }, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ name: 'AbortError' });
+        await vi.advanceTimersByTimeAsync(1);
+        expect(fetch).toHaveBeenCalledTimes(3);
+        controller.abort();
+        await rejection;
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('honours cancellation triggered synchronously by the token provider', async () => {
+        const controller = new AbortController();
+        api.setAuthTokenProvider(() => { controller.abort(); return new Promise<string | null>(() => undefined); });
+        await expect(api.apiFetch('https://api.test', '/strategy', { signal: controller.signal }, 100, 0, 'strategy')).rejects.toMatchObject({ name: 'AbortError' });
+        expect(fetch).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('refreshes authentication after a pending response within the three-attempt limit', async () => {
+        const token = vi.fn().mockResolvedValue('token');
+        api.setAuthTokenProvider(token);
+        vi.mocked(fetch).mockResolvedValueOnce(new Response('pending', { status: 202, headers: { 'Retry-After': '0' } }))
+            .mockResolvedValueOnce(new Response('unauthorized', { status: 401 }))
+            .mockResolvedValueOnce(new Response('{"value":1}', { status: 200 }));
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        const outcome = expect(result).resolves.toEqual({ value: 1 });
+        await vi.advanceTimersByTimeAsync(0);
+        await outcome;
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(token).toHaveBeenCalledTimes(4);
+    });
+
+    it('preserves a final 401 without refreshing when no GET remains', async () => {
+        const token = vi.fn().mockResolvedValue('token');
+        api.setAuthTokenProvider(token);
+        vi.mocked(fetch).mockResolvedValueOnce(new Response('pending', { status: 202, headers: { 'Retry-After': '0' } }))
+            .mockResolvedValueOnce(new Response('pending', { status: 202, headers: { 'Retry-After': '0' } }))
+            .mockResolvedValueOnce(new Response('unauthorized', { status: 401 }));
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ status: 401, response: 'unauthorized' });
+        await vi.advanceTimersByTimeAsync(1);
+        await rejection;
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(token).toHaveBeenCalledTimes(3);
+    });
+
+    it('allows Strategy calls with no registered token provider', async () => {
+        vi.resetModules();
+        const freshApi = await import('../../../src/api/api');
+        vi.spyOn(freshApi.telemetry, 'log').mockImplementation(() => undefined);
+        vi.mocked(fetch).mockResolvedValue(new Response('{"value":1}', { status: 200 }));
+        await expect(freshApi.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).resolves.toEqual({ value: 1 });
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([null, 'unexpected'])('preserves an unexpected non-Error rejection %#', async error => {
+        vi.mocked(fetch).mockRejectedValue(error);
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toBe(error);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes the caller abort listener after a successful request', async () => {
+        const controller = new AbortController();
+        const remove = vi.spyOn(controller.signal, 'removeEventListener');
+        vi.mocked(fetch).mockResolvedValue(new Response('{"value":1}', { status: 200 }));
+        await api.apiFetch('https://api.test', '/strategy', { signal: controller.signal }, 100, 0, 'strategy');
+        expect(remove).toHaveBeenCalledWith('abort', expect.any(Function));
+    });
+
+    it('reports no telemetry for pending responses, successful retries or client errors', async () => {
+        vi.mocked(fetch).mockResolvedValueOnce(new Response('pending', { status: 202, headers: { 'Retry-After': '0' } }))
+            .mockResolvedValueOnce(new Response('{"value":1}', { status: 200 }))
+            .mockResolvedValueOnce(new Response('bad request', { status: 400 }));
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        const outcome = expect(result).resolves.toEqual({ value: 1 });
+        await vi.advanceTimersByTimeAsync(0);
+        await outcome;
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toMatchObject({ status: 400 });
+        expect(api.telemetry.log).not.toHaveBeenCalled();
+    });
+
+    it('reports a terminal runtime failure once with its status', async () => {
+        vi.mocked(fetch).mockResolvedValue(new Response('server failed', { status: 500 }));
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toMatchObject({ status: 500 });
+        expect(api.telemetry.log).toHaveBeenCalledOnce();
+        expect(api.telemetry.log).toHaveBeenCalledWith(expect.objectContaining({ endpoint: '/strategy', status: 500, error: 'server failed' }));
+    });
+
+    it('reports invalid successful JSON and non-Error runtime failures', async () => {
+        vi.mocked(fetch).mockResolvedValueOnce(new Response('{bad', { status: 200 })).mockRejectedValueOnce('unexpected');
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toMatchObject({ status: 200 });
+        await expect(api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy')).rejects.toBe('unexpected');
+        expect(api.telemetry.log).toHaveBeenCalledWith(expect.objectContaining({ status: 200, error: 'Invalid JSON response' }));
+        expect(api.telemetry.log).toHaveBeenCalledWith(expect.objectContaining({ status: undefined, error: 'Strategy request failed' }));
+    });
+
+    it('does not report caller cancellation as a runtime failure', async () => {
+        const controller = new AbortController();
+        controller.abort();
+        await expect(api.apiFetch('https://api.test', '/strategy', { signal: controller.signal }, 100, 0, 'strategy')).rejects.toMatchObject({ name: 'AbortError' });
+        expect(api.telemetry.log).not.toHaveBeenCalled();
+    });
+
+    it('records elapsed time for a terminal runtime failure', async () => {
+        vi.setSystemTime(1000);
+        vi.mocked(fetch).mockImplementation(async () => { await new Promise(resolve => setTimeout(resolve, 500)); return new Response('server failed', { status: 500 }); });
+        const result = api.apiFetch('https://api.test', '/strategy', {}, 100, 0, 'strategy');
+        const rejection = expect(result).rejects.toMatchObject({ status: 500 });
+        await vi.advanceTimersByTimeAsync(500);
+        await rejection;
+        expect(api.telemetry.log).toHaveBeenCalledWith(expect.objectContaining({ durationMs: 500 }));
+    });
+
+});

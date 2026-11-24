@@ -53,6 +53,14 @@ They must be run directly from the BackEnd project root.
 Most C# integration DataStore tests require 
 - the local DynamoDb instance for test or dev, running on Docker => simply have Docker and the local DynamoDb image running
 
+The Strategy datastore tests also need the Strategy table. After starting DynamoDB Local, run the
+provisioning script from the repository root for the environment you are testing.
+
+- Dev on port 8000: `bash scripts/deploy/db_updates/2026-11-21-strategy-create-local-table.sh dev`
+- Test on port 8001: `bash scripts/deploy/db_updates/2026-11-21-strategy-create-local-table.sh test`
+
+The script creates the table if needed and verifies the schema on subsequent runs.
+
 Most C# integration Lambda tests require 
 - the local SAM environment running on Docker: `sam-start dev-env` and `sam-start test-env` that will also run the build for SAM, as defined in as VS Code Terminal task json
 
