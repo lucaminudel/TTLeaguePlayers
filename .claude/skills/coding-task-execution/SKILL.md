@@ -247,8 +247,12 @@ During execution, honour these recorded decisions. Report progress without handi
 already-approved action. Ask again only for a new finding, an unmet precondition, a retained stop,
 an exceeded limit, or an action outside the recorded authorization.
 
-**Keep executing until a real gate or completion.** A progress update, a completed tool call, an
-implementation sub-task report, or a request to "go ahead" is not a handover. Do not end the turn
+**Keep executing until a real gate or completion.** A progress update, status report, shared
+information, completed tool call, sub-task report, or answer to an incidental question is not a
+handover. After reporting it, continue immediately with the next authorized action. End the turn
+only for a specific outstanding user decision or permission, a recorded user handover, an unmet
+external precondition, or completion; explain the concrete gate. A request to "go ahead" is not a
+handover. Do not end the turn
 after reporting intermediate progress while authorized work remains. Continue with the next
 unblocked task, verification, recorded automatic review, and approved final pipeline. If a tool
 returns a running session/process, retain its identifier and poll it; do not treat yielded output
@@ -283,7 +287,11 @@ For each implementation sub-task, in dependency order:
 6. Write its entry in the work summary report (Phase 8) and post that entry in the chat.
 
 At each deployable-unit boundary, after its sub-tasks and applicable Tier 1 checks are complete,
-apply the recorded unit-boundary mode before starting the next unit. In stop mode, present the
+apply the recorded unit-boundary mode before starting the next unit. At the **last** unit boundary,
+check Phases 9–10 explicitly: if final verification and the work summary are settled, complete the
+Execution retrospective before the final handover. If a retained handover must occur before final
+verification, state that the retrospective remains due afterward and resume it at the first eligible
+point; never treat a unit handover as completion of the retrospective. In stop mode, present the
 unit's outcome and evidence and wait. In either continuation option, read and follow the Review
 skill's *Execution unit review mode* for automatic review, fixes and verification. Apply the
 recorded Execution choice to committing: option 2 leaves changes uncommitted; option 3 makes a
@@ -410,8 +418,12 @@ warranted, finish the checkpoint with the applicable focused checks.
 
 **Tier 1-D — localized deterministic mutation testing.** Limit Stryker to the current deployable
 unit's relevant source files and covering Vitest specs after its build and relevant unit tests
-pass. This is slower than Tier 1-A/B/C, generally faster than Tier 2, and not an every-edit check.
-Use it at unit milestones and when mutation findings require targeted iteration. It may run
+pass. These runs can take minutes or longer and are not an every-edit check. Before any run, read the
+current triage register and reuse applicable existing decisions and scoped evidence. Collect and fix
+all related observable test gaps for the same source and unit, run focused tests, then run one localized
+batch. Do not rerun after each fix or to reconfirm accepted cases. If new findings require iteration,
+batch the remaining fixes before one focused rerun; avoid unchanged or previously settled scope.
+Use mutation runs at unit milestones and when mutation findings require targeted iteration. It may run
 during implementation and before unit review/commit; it does not require Tier 2 approval or a
 clean dev DB. Run automatically without asking for approval. Autonomously diagnose mutation
 findings, improve tests to close observable coverage gaps, re-verify and rerun the localized
@@ -824,7 +836,14 @@ Full and localized runs must remain serial because they share Stryker's temporar
 
 After a successful deterministic mutation run, update the version-controlled
 [unit-testing mutation triage register](../../../prompts/workflow/steps_guidelines/UnitTestingMutationTriage.md).
-Follow its **Document update procedure** and keep its single inventory table intact.
+Read its **Active structure and rules** and **Procedure for every mutation run** before editing;
+they supersede the register’s historical document-update procedure.
+Reconcile against the existing full-run observation index and behavior decisions first; carry forward
+an accepted decision only when its precise mutation, context, tests and assumptions still apply.
+For scoped runs, record run provenance and only scope-specific outcomes in the existing run and
+decision records; never create a second full-baseline inventory or count repeated historical observations
+as new current findings. Preserve historical status, rationale and revisit triggers, and mark ambiguous
+matches unresolved rather than guessing. Reconcile the completed report before starting another run.
 
 - For a targeted incremental run, update only the rows for its exact mutated source and selected
   test scope. Add or update that incremental run in the referenced-runs register and set the
@@ -1112,13 +1131,8 @@ Before closing, check that `work-summary.md` contains the distinct Execution ret
 outcome from Phase 9, including the user's Execution-specific answer or explicit skip. Complete
 Phase 9 if it is missing; another phase's retrospective cannot fill this gate.
 
-**Tell the user** — share the following message and continue with the next step without handing over to the user to comment or make a request:
-
-> Discovery is complete and the report is at `<path>`.
-> The report is what `coding-task-review` reads. 
-> 
-> Before starting the Inception you may want to compact this session:
-> `/compact keep all the relevant findings from this discovery before moving to the Inception`
+Present the Execution work-summary path and continue according to the recorded Review and
+handover sequence. Do not substitute a Discovery or Inception handoff for this phase.
 
 After the required Execution retrospective is settled or explicitly
 skipped, continue into the final Review under the recorded sequence without asking again to start
@@ -1175,6 +1189,14 @@ passing, and do not narrow it because a step looks awkward.
 - Continuing past a checkpoint whose recorded choice is to stop, or asking again at a checkpoint
   explicitly approved for continuation in Phase 3.
 - Committing outside the authorized automatic unit mode, branching, or tidying the working tree.
+- Ending a turn after a status report or informational update while authorized work remains, or
+  treating an informational post as an implicit request for user direction.
+- Handing over the final unit without checking whether the Execution retrospective is due, or failing
+  to state and later complete it when a retained handover precedes final verification.
+- Running repeated mutations before batching related fixes, or treating previously analyzed survivors
+  or repeated intermediate observations as new findings without checking the existing register.
+- Writing scoped-run observations as a duplicate full inventory, omitting their provenance or existing
+  decision mappings, or starting the next run before reconciling the completed report.
 - Batching the work summary to the end instead of reporting per sub-task.
 - Adapting the plan quietly when it turns out to be wrong.
 - Handing back a question, blocker or checkpoint without the context, cause and options the user

@@ -229,7 +229,7 @@ Re-read the standards before judging against them, rather than from memory:
 
 - `prompts/codebase_info/CodeDesignGuidelines.md`
 - `prompts/codebase_info/BackendLoggingAndExceptionGuidelines.md`
-- `prompts/codebase_info/FrontendCaching.md`
+- `prompts/codebase_info/FrontendAndBackendCaching.md`
 - `prompts/workflow/steps_guidelines/WriteTestsGuidelines.md`
 - the `prompts/codebase_info/*DomainLogic.md` for the area touched
 
