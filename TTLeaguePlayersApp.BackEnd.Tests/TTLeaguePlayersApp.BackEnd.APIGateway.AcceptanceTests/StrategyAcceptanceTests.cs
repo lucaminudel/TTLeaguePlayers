@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Amazon;
 using Amazon.CognitoIdentityProvider;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
@@ -40,7 +41,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
         {
             if (_strategyRequestInvoked)
             {
-                var (client, tableName) = OpenLocalStrategyTable();
+                var (client, tableName) = OpenStrategyTable();
                 using (client)
                 {
                     foreach (var itemType in StrategyItemTypes)
@@ -57,7 +58,7 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
 
     private static async Task AssertStrategyCacheIsEmptyAsync()
     {
-        var (client, tableName) = OpenLocalStrategyTable();
+        var (client, tableName) = OpenStrategyTable();
         using (client)
         {
             foreach (var itemType in StrategyItemTypes)
@@ -74,12 +75,20 @@ public sealed class StrategyAcceptanceTests : IAsyncLifetime
         }
     }
 
-    private static (AmazonDynamoDBClient Client, string TableName) OpenLocalStrategyTable()
+    private static (AmazonDynamoDBClient Client, string TableName) OpenStrategyTable()
     {
         var config = new Configuration.DataStore.Loader().GetEnvironmentVariables().DynamoDB;
-        var localUrl = new UriBuilder(config.ServiceLocalUrl!) { Host = "127.0.0.1" }.Uri;
-        var client = new AmazonDynamoDBClient(new BasicAWSCredentials("local", "local"),
-            new AmazonDynamoDBConfig { ServiceURL = localUrl.ToString() });
+        AmazonDynamoDBClient client;
+        if (config.ServiceLocalUrl is { } serviceLocalUrl)
+        {
+            var localUrl = new UriBuilder(serviceLocalUrl) { Host = "127.0.0.1" }.Uri;
+            client = new AmazonDynamoDBClient(new BasicAWSCredentials("local", "local"),
+                new AmazonDynamoDBConfig { ServiceURL = localUrl.ToString() });
+        }
+        else
+        {
+            client = new AmazonDynamoDBClient(RegionEndpoint.GetBySystemName(config.AWSRegion));
+        }
         return (client, $"ttleague-strategy-{config.TablesNameSuffix}");
     }
 

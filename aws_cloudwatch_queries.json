@@ -26,6 +26,16 @@
         },
         {
             "queryLanguage": "CWLI",
+            "queryDefinitionId": "e17ae9cf-fd3b-42ed-9fc7-4005d353e1cf",
+            "name": "Business/Business event CREATE UPDATE TOURNAMENT-CLUB",
+            "queryString": "SOURCE \"arn:aws:logs:eu-west-2:318866803001:log-group:/aws/lambda/ttleague-players-staging-ApiGatewayFunction-F81bzCOsgPQO\" START=-4w END=0s |\nfields @timestamp, event_name, parameters.RequestPath, @message\n| filter event_category = \"BUSINESS_EVENT\" and (event_name = \"CREATE/UPDATE TOURNAMENT\" or event_name = \"CREATE/UPDATE CLUB\")\n| sort @timestamp desc\n| limit 10000\n",
+            "lastModified": 1795619487334,
+            "logGroupNames": [
+                "arn:aws:logs:eu-west-2:318866803001:log-group:/aws/lambda/ttleague-players-staging-ApiGatewayFunction-F81bzCOsgPQO"
+            ]
+        },
+        {
+            "queryLanguage": "CWLI",
             "queryDefinitionId": "cb49a23d-0017-4914-92c9-7e63cd4b2b3b",
             "name": "General/Errors WARN",
             "queryString": "fields @timestamp, log_level, event_category, @message \n| filter log_level = \"WARN\" \n| sort @timestamp desc \n| limit 10000",
@@ -58,11 +68,31 @@
         },
         {
             "queryLanguage": "CWLI",
+            "queryDefinitionId": "5e16c50a-3d2b-4090-8d9d-97cfcb26e02f",
+            "name": "Business/Business event GET STRATEGY",
+            "queryString": "SOURCE \"arn:aws:logs:eu-west-2:318866803001:log-group:/aws/lambda/ttleague-players-staging-ApiGatewayFunction-F81bzCOsgPQO\" START=-4w END=0s |\nfields @timestamp, event_name, parameters.RequestPath, @message\n| filter event_category = \"BUSINESS_EVENT\" and (event_name = \"GET TABLE PROJECTIONS\" or event_name = \"GET TEAM COMPARISONS\")\n| sort @timestamp desc\n| limit 10000",
+            "lastModified": 1795619998725,
+            "logGroupNames": [
+                "arn:aws:logs:eu-west-2:318866803001:log-group:/aws/lambda/ttleague-players-staging-ApiGatewayFunction-F81bzCOsgPQO"
+            ]
+        },
+        {
+            "queryLanguage": "CWLI",
             "queryDefinitionId": "59bec16a-7c16-42a5-a2a2-0afb63f0e435",
             "name": "Business/Business event ACCEPT INVITE",
             "queryString": "fields @timestamp, event_name, parameters.RequestPath , @message \n| filter event_category = \"BUSINESS_EVENT\" and event_name = \"ACCEPT INVITE\" \n| sort @timestamp desc \n| limit 10000",
             "lastModified": 1771622033945,
             "logGroupNames": []
+        },
+        {
+            "queryLanguage": "CWLI",
+            "queryDefinitionId": "40aacc50-501f-424f-8083-762eb58015ea",
+            "name": "General/Info STRATEGY",
+            "queryString": "SOURCE \"arn:aws:logs:eu-west-2:318866803001:log-group:/aws/lambda/ttleague-players-staging-ApiGatewayFunction-F81bzCOsgPQO\" START=-4w END=0s |\nfields @timestamp, log_level, event_category, event_name, parameters.Outcome ,source.Class, source.Method ,@message \n| filter log_level = \"INFO\" and event_category = \"RUNTIME_REGULAR\" and event_name = \"GET STRATEGY DATA WITH CACHE COMPLETED\"\n| sort @timestamp desc \n| limit 10000",
+            "lastModified": 1795620892996,
+            "logGroupNames": [
+                "arn:aws:logs:eu-west-2:318866803001:log-group:/aws/lambda/ttleague-players-staging-ApiGatewayFunction-F81bzCOsgPQO"
+            ]
         },
         {
             "queryLanguage": "CWLI",
@@ -86,6 +116,14 @@
             "name": "General/Errors CRITICAL",
             "queryString": "fields @timestamp, log_level, event_category, @message \n| filter log_level = \"CRITICAL\" \n| sort @timestamp desc \n| limit 10000",
             "lastModified": 1771621843061,
+            "logGroupNames": []
+        },
+        {
+            "queryLanguage": "CWLI",
+            "queryDefinitionId": "2cdc8e52-9dcb-4f6b-8f41-89941b19d834",
+            "name": "Business/Business event GET ALL CLUBS-TOURNAMENTS",
+            "queryString": "SOURCE logGroups(namePrefix: [], class: \"STANDARD\") START=-1mo END=0s |\nfields @timestamp, event_name, parameters.RequestPath , @message \n| filter event_category = \"BUSINESS_EVENT\" and event_name = \"GET ALL CLUBS WITH TOURNAMENTS\" \n| sort @timestamp desc \n| limit 10000",
+            "lastModified": 1795619754832,
             "logGroupNames": []
         }
     ]
