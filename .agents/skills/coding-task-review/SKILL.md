@@ -115,12 +115,15 @@ any material unresolved ambiguity. Propagate changes back to Execution and affec
 ## Execution unit review mode
 
 Read Execution's recorded answer to `EXECUTION_UNIT_BOUNDARY_MODE` from `no-stop-policy.md`.
-Use this mode after each completed unit, including the last, for either continuation answer:
+Use this mode after each completed unit, including the last, when an automatic review was selected:
 
 - `AUTO_REVIEW_FIX_CONTINUE_USER_COMMITS`: automatically review, fix confirmed high-priority
   findings, re-verify and continue; leave changes uncommitted for the user.
 - `AUTO_REVIEW_FIX_COMMIT_EACH_UNIT_CONTINUE`: perform the same automatic review, fixes and
   verification; Execution's main agent then makes a separate scoped local commit for each unit.
+- `AUTO_REVIEW_FIX_HAND_OVER`: perform the automatic review, fix confirmed high-priority
+  findings, re-verify, then prepare a unit-specific human review guide and hand over for the
+  user's manual review and commit. Wait for the user's direction before the next unit.
 
 `STOP_AND_HAND_OVER` does not activate this mode. Reuse an applicable choice already given;
 map an unambiguous older natural-language answer to its code without asking again or inferring
@@ -148,9 +151,12 @@ do not require a per-unit handover. Separately retained permission gates still a
   high-impact finding. Existing Cognito budgets, test approvals and external-action limits apply.
 - Persist each unit's scope, evidence, findings, fixes, remaining findings and coverage gaps in
   `review.md` in the task directory, and link that entry from `work-summary.md`. Post concise
-  progress and continue under Execution's recorded mode; do not ask for per-unit human triage,
-  produce the final PR guide or request the Review retrospective. After review, fixes and checks
-  pass, return the unit's findings, fixes and verification evidence to Execution's main agent.
+  progress and follow Execution's recorded mode. When a unit handover is selected, prepare a
+  human review guide for that unit in `review.md` after automatic fixes and verification, link it
+  from the handover, and wait for the user's review, manual commit and direction. Include the unit scope, reading order,
+  related tests, findings and verification limits. Otherwise continue without per-unit human triage.
+  The final whole-plan PR guide and Review retrospective remain separate. After review, fixes and
+  checks pass, return the unit's findings, fixes and verification evidence to Execution's main agent.
   For `EXECUTION_UNIT_BOUNDARY_MODE = AUTO_REVIEW_FIX_CONTINUE_USER_COMMITS`, leave changes
   uncommitted and continue. For `EXECUTION_UNIT_BOUNDARY_MODE = AUTO_REVIEW_FIX_COMMIT_EACH_UNIT_CONTINUE`,
   Execution's main agent makes and records the scoped local unit commit before continuing;

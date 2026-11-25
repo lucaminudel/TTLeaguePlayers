@@ -118,6 +118,7 @@ you update.
 Send these two lines once as a standalone progress message before implementation and continue
 immediately.
 
+
 ## Phase 2 — Order the work
 
 Derive the execution order from the plan's *Blocked by* column. Never start a sub-task whose
@@ -179,13 +180,19 @@ retained stop, an exceeded limit, or authority outside the recorded scope.
   3. **`AUTO_REVIEW_FIX_COMMIT_EACH_UNIT_CONTINUE` — Automatically review, fix, automatically commit each unit and continue.** Perform the same
      automatic review, fixes and verification, then make a separate local commit for each unit
      before continuing.
+  4. **`AUTO_REVIEW_FIX_HAND_OVER` — Automatically review and hand over each unit for manual review and commit.**
+     Run the automatic unit review, fix confirmed high-priority findings and re-verify, then prepare
+     and present a human review guide for that unit. Wait for the user to review, commit and direct
+     continuation. Apply this at every unit boundary, including the last. The user owns commits.
 
-  For options 2 and 3, use the automatic review process described in
+  For options 2, 3 and 4, use the automatic review process described in
   [the Review skill](../coding-task-review/SKILL.md#execution-unit-review-mode), including for the
   last unit. Record confirmed high-priority findings, their fixes and verification; present them
   during the later manual part of Review together with the other findings. These records are
-  informational during execution and do not require a per-unit handover. Option 2 authorizes no
-  commits; option 3 authorizes scoped local unit commits only. Neither option authorizes pushing,
+  informational during execution for options 2 and 3, which continue without per-unit human
+  review. Option 4 requires a per-unit human review and manual commit handover with its guide after
+  fixes and checks. Options 2 and 4 authorize no
+  commits; option 3 authorizes scoped local unit commits only. No option authorizes pushing,
   deployment or unrelated changes; separately retained permission gates still apply. Record the
   explicit choice in `no-stop-policy.md`, link it from the plan and work summary, and reuse it without asking again. In each report
   of user answers, include the question code, selected answer code, descriptive label and any
@@ -223,7 +230,10 @@ the final whole-plan verification and human-driven Review take place.
 Explain that stopping after a unit currently presents its outcome and evidence and waits; it does
 not automatically review, fix or commit that unit. Both continuation options automatically review,
 fix confirmed high-priority findings and re-verify each unit, including the last unit. Only option 3
-automatically commits each unit; option 2 leaves committing to the user. Separately retained checkpoints
+automatically commits each unit; options 2 and 4 leave committing to the user. Option 4 also prepares
+a human review guide and hands over each automatically reviewed unit for the user's manual review
+and commit. Option 3 proceeds to the next unit after the automatic commit, with any human review
+at the end of all units or at separately retained checkpoints. Separately retained checkpoints
 still stop execution. Skipping a checkpoint removes only its human hand-back, not its work or
 verification. Distinguish unit boundaries from other checkpoints and resolve conflicting choices
 before showing the resulting sequence. For a single-unit plan, explain that automatic unit mode
@@ -292,13 +302,18 @@ check Phases 9–10 explicitly: if final verification and the work summary are s
 Execution retrospective before the final handover. If a retained handover must occur before final
 verification, state that the retrospective remains due afterward and resume it at the first eligible
 point; never treat a unit handover as completion of the retrospective. In stop mode, present the
-unit's outcome and evidence and wait. In either continuation option, read and follow the Review
-skill's *Execution unit review mode* for automatic review, fixes and verification. Apply the
-recorded Execution choice to committing: option 2 leaves changes uncommitted; option 3 makes a
-local commit under the Git rule below. Continue when the unit has no unresolved confirmed
-high-priority findings and its checks pass; option 3 also requires its commit to succeed. Apply
+unit's outcome and evidence and wait. In options 2, 3 and 4, read and follow the Review
+skill's *Execution unit review mode* for automatic review, fixes and verification. For option 4,
+prepare or update the unit-specific human review guide in `review.md` after fixes and verification,
+link it in the handover, and wait for the user to review, commit and direct continuation before
+starting the next unit. Apply the
+recorded Execution choice to committing: options 2 and 4 leave changes uncommitted; option 3 makes a
+local commit under the Git rule below. Options 2 and 3 continue when the unit has no unresolved
+confirmed high-priority findings and its checks pass; option 3 also requires its commit to succeed.
+Option 4 hands over at that point and resumes after the user's direction. Apply
 the selected process to the last unit too. Record high-priority findings and fixes for presentation
-with all other findings during the later manual Review, without a per-unit handover.
+with all other findings during the later manual Review. Option 4 also includes them in the unit
+guide before the per-unit handover.
 Execution's main agent is the sole commit owner: the Review portion returns findings and green
 evidence; it does not make a second commit. On resume, verify any recorded unit commit and do not
 recommit an already committed unit. If no changes remain to commit, record why rather than creating

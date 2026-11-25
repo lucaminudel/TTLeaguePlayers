@@ -66,10 +66,14 @@ For the unit-boundary question use `EXECUTION_UNIT_BOUNDARY_MODE` and its define
 - `STOP_AND_HAND_OVER`
 - `AUTO_REVIEW_FIX_CONTINUE_USER_COMMITS`
 - `AUTO_REVIEW_FIX_COMMIT_EACH_UNIT_CONTINUE`
+- `AUTO_REVIEW_FIX_HAND_OVER`
 
-Both continuation answers require automatic review, correction of confirmed high-priority
-findings and re-verification. Record these findings and fixes for presentation with the other
-findings during manual Review. Only the last answer authorizes automatic local unit commits.
+The three automatic-review modes require review, correction of confirmed high-priority findings
+and re-verification. Record these findings and fixes for presentation with the other findings
+during manual Review. For `AUTO_REVIEW_FIX_HAND_OVER`, record the unit-specific human review
+guide and a handover for manual review and commit after each unit. The two continue modes move
+to the next unit without that handover, subject to separately retained checkpoints.
+Only `AUTO_REVIEW_FIX_COMMIT_EACH_UNIT_CONTINUE` authorizes automatic local unit commits.
 
 ### 3. Decision and correction log
 
