@@ -19,6 +19,7 @@ using TTLeaguePlayersApp.BackEnd.Invites.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Invites.DataStore;
 using TTLeaguePlayersApp.BackEnd.Kudos.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Kudos.DataStore;
+using TTLeaguePlayersApp.BackEnd.Strategy;
 using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy;
 using TTLeaguePlayersApp.BackEnd.Strategy.DataStore;

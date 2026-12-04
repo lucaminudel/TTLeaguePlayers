@@ -1,4 +1,4 @@
-namespace TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
+namespace TTLeaguePlayersApp.BackEnd.Strategy;
 
 public sealed class PlayerScore(string name, int won, int played)
 {

@@ -1,4 +1,4 @@
-using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
+using TTLeaguePlayersApp.BackEnd.Strategy;
 
 namespace TTLeaguePlayersApp.BackEnd.Tests;
 
