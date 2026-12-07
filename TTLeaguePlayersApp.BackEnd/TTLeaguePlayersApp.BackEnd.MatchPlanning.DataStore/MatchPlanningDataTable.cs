@@ -87,6 +87,32 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         return WriteAsync(() => _client.PutItemAsync(request));
     }
 
+    public async Task<(long? SavedVersion, MatchPlan? CurrentFixture)> UpdateRequestAsync(LeagueSeasonDivisionTeam team, UniqueFixture fixture, 
+        bool requested, (long MatchDateTime, long Version) expected)
+    {
+        var result = await UpdatePlanningFieldAsync(
+            team, fixture, expected, RequestAttribute, EncodeRequest(requested), requireExistingAttribute: !requested);
+
+        if (!requested &&
+            result.CurrentFixture is { AvailabilityRequested: null } current &&
+            current.MatchDateTime == expected.MatchDateTime &&
+            current.RetrievedVersion == expected.Version)
+            return (expected.Version, null);
+
+        return result;
+    }
+
+    public Task<(long? SavedVersion, MatchPlan? CurrentFixture)> UpdateReplyAsync(LeagueSeasonDivisionTeam team, UniqueFixture fixture, 
+        string playerName, bool available, (long MatchDateTime, long Version) expected)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playerName);
+        return UpdatePlanningFieldAsync(team, fixture, expected, RepliesAttribute, EncodeReply(available), mapKey: playerName);
+    }
+
+    public Task<(long? SavedVersion, MatchPlan? CurrentFixture)> UpdateLineupAsync(LeagueSeasonDivisionTeam team, UniqueFixture fixture,
+        IReadOnlyList<string> playerNames, (long MatchDateTime, long Version) expected) =>
+        UpdatePlanningFieldAsync(team, fixture, expected, LineupAttribute, EncodeLineup(playerNames, nameof(playerNames)));
+
     public Task<(bool Success, MatchPlan? CurrentFixture)> UpdateKickoffAsync(
         LeagueSeasonDivisionTeam team, MatchPlan fixture, long newMatchDateTime)
     {
@@ -134,6 +160,39 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
     }
 
     public void Dispose() => _client.Dispose();
+
+    private async Task<(long? SavedVersion, MatchPlan? CurrentFixture)> UpdatePlanningFieldAsync(LeagueSeasonDivisionTeam team, UniqueFixture fixture, 
+        (long MatchDateTime, long Version) expected, string attribute, AttributeValue value, string? mapKey = null, bool requireExistingAttribute = false)
+    {
+        var savedVersion = NextLock(expected.MatchDateTime, expected).Version;
+        var names = LockAttributes();
+        names["#field"] = attribute;
+        var fieldPath = "#field";
+        if (mapKey is not null)
+        {
+            names["#entry"] = mapKey;
+            fieldPath = "#field.#entry";
+        }
+
+        var values = ExpectedLockValues(expected);
+        values[":value"] = value;
+        values[":newVersion"] = Number(savedVersion);
+        var request = new UpdateItemRequest
+        {
+            TableName = _tableName,
+            Key = EncodeKey(team, fixture),
+            ConditionExpression = requireExistingAttribute
+                ? ExpectedLockCondition + " AND attribute_exists(#field)"
+                : ExpectedLockCondition,
+            UpdateExpression = $"SET {fieldPath} = :value, #version = :newVersion",
+            ExpressionAttributeNames = names,
+            ExpressionAttributeValues = values,
+            ReturnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD
+        };
+
+        var (success, currentFixture) = await WriteAsync(() => _client.UpdateItemAsync(request));
+        return (success ? savedVersion : null, currentFixture);
+    }
 
     private static (long MatchDateTime, long Version) NextLock(long matchDateTime, (long MatchDateTime, long Version) expected)
     {
@@ -208,32 +267,10 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         item[RepliesAttribute] = new AttributeValue { M = EncodeReplies(fixture.PlayersAvailability) };
 
         if (fixture.AvailabilityRequested is { } requested)
-        {
-            item[RequestAttribute] = new AttributeValue
-            {
-                M = new()
-                {
-                    [RequestedAttribute] = new AttributeValue { BOOL = requested }
-                }
-            };
-        }
+            item[RequestAttribute] = EncodeRequest(requested);
 
         if (fixture.MatchLineup is { } lineup)
-        {
-            if (!IsValidLineup(lineup))
-                throw new ArgumentException("A lineup must contain one to three distinct, nonblank names.", nameof(fixture));
-
-            item[LineupAttribute] = new AttributeValue
-            {
-                M = new()
-                {
-                    [PlayerNamesAttribute] = new AttributeValue
-                    {
-                        L = lineup.Select(name => new AttributeValue { S = name }).ToList()
-                    }
-                }
-            };
-        }
+            item[LineupAttribute] = EncodeLineup(lineup, nameof(fixture));
 
         return item;
     }
@@ -256,19 +293,40 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
 
     private static AttributeValue Number(long value) => new() { N = value.ToString(CultureInfo.InvariantCulture) };
 
+    private static AttributeValue EncodeRequest(bool requested) => new()
+    {
+        M = new() { [RequestedAttribute] = new AttributeValue { BOOL = requested } }
+    };
+
+    private static AttributeValue EncodeReply(bool available) => new()
+    {
+        M = new() { [AvailabilityAttribute] = new AttributeValue { BOOL = available } }
+    };
+
+    private static AttributeValue EncodeLineup(IReadOnlyList<string> playerNames, string parameterName)
+    {
+        if (!IsValidLineup(playerNames))
+            throw new ArgumentException("A lineup must contain one to three distinct, nonblank names.", parameterName);
+
+        return new AttributeValue
+        {
+            M = new()
+            {
+                [PlayerNamesAttribute] = new AttributeValue
+                {
+                    L = playerNames.Select(name => new AttributeValue { S = name }).ToList()
+                }
+            }
+        };
+    }
+
     private static Dictionary<string, AttributeValue> EncodeReplies(IReadOnlyDictionary<string, bool> replies)
     {
         var map = new Dictionary<string, AttributeValue>(StringComparer.Ordinal);
         foreach (var (name, reply) in replies)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
-            map.Add(name, new AttributeValue
-            {
-                M = new()
-                {
-                    [AvailabilityAttribute] = new AttributeValue { BOOL = reply }
-                }
-            });
+            map.Add(name, EncodeReply(reply));
         }
 
         return map;

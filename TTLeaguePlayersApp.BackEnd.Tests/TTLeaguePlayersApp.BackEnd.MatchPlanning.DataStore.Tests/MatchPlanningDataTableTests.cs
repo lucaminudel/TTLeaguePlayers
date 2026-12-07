@@ -155,6 +155,67 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
         Assert.Empty(await _table.ListAsync(_team));
     }
 
+    [Fact]
+    public async Task TargetedPlanningUpdates_ChangeOnlyTheSubmittedFieldAndAdvanceTheVersion()
+    {
+        Assert.True((await PutAsync(_team, Address, 100, Full, null)).Success);
+
+        var request = await _table.UpdateRequestAsync(_team, Address, requested: true, (100, 1));
+        Assert.Equal((2L, null), request);
+        var state = Full with { AvailabilityRequested = true };
+        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 2), state);
+
+        var reply = await _table.UpdateReplyAsync(_team, Address, "Alice #1", available: false, (100, 2));
+        Assert.Equal((3L, null), reply);
+        var expectedReplies = new Dictionary<string, bool>(Full.PlayersAvailability) { ["Alice #1"] = false };
+        state = state with { PlayersAvailability = expectedReplies };
+        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 3), state);
+
+        var playerNames = new[] { "Alice #1", "Bob" };
+        var lineup = await _table.UpdateLineupAsync(_team, Address, playerNames, (100, 3));
+        Assert.Equal((4L, null), lineup);
+        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 4), state with { MatchLineup = playerNames });
+    }
+
+    [Fact]
+    public async Task WithdrawRequest_SkipsAnUnsetRequestOnlyWhenTheExpectedLockMatches()
+    {
+        Assert.True((await PutAsync(_team, Address, 100, Empty, null)).Success);
+
+        var staleKickoff = await _table.UpdateRequestAsync(_team, Address, requested: false, (99, 1));
+        Assert.Null(staleKickoff.SavedVersion);
+        AssertFixture(staleKickoff.CurrentFixture!, Address, (100, 1), Empty);
+
+        var untouched = await _table.UpdateRequestAsync(_team, Address, requested: false, (100, 1));
+        Assert.Equal((1L, null), untouched);
+        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 1), Empty);
+
+        Assert.Equal((2L, null), await _table.UpdateRequestAsync(_team, Address, requested: true, (100, 1)));
+        Assert.Equal((3L, null), await _table.UpdateRequestAsync(_team, Address, requested: false, (100, 2)));
+        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 3), Empty with { AvailabilityRequested = false });
+    }
+
+    [Fact]
+    public async Task TargetedReply_OneConcurrentEditWinsAndAMissingFixtureStaysMissing()
+    {
+        var missingAddress = Address with { MatchDate = Address.MatchDate.AddDays(1) };
+        var missing = await _table.UpdateReplyAsync(_team, missingAddress, "Bob", available: false, (100, 1));
+        Assert.Equal((null, null), missing);
+        Assert.Empty(await _table.ListAsync(_team));
+
+        Assert.True((await PutAsync(_team, Address, 100, Empty, null)).Success);
+        string[] players = ["Alice. #1", "Bob"];
+        var results = await Task.WhenAll(
+            _table.UpdateReplyAsync(_team, Address, players[0], available: true, (100, 1)),
+            _table.UpdateReplyAsync(_team, Address, players[1], available: true, (100, 1)));
+
+        Assert.Equal((2L, null), Assert.Single(results, result => result.SavedVersion.HasValue));
+        var winner = results[0].SavedVersion.HasValue ? players[0] : players[1];
+        var state = Empty with { PlayersAvailability = new Dictionary<string, bool> { [winner] = true } };
+        AssertFixture(Assert.Single(results, result => !result.SavedVersion.HasValue).CurrentFixture!, Address, (100, 2), state);
+        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 2), state);
+    }
+
     [Theory]
     [InlineData("put")]
     [InlineData("update")]
@@ -243,6 +304,8 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
         await Assert.ThrowsAnyAsync<ArgumentException>(() => _table.UpdateKickoffAsync(_team, Empty, 2));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => _table.DeleteAsync(_team, Empty));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => PutAsync(_team with { League = " " }, Address, 1, Empty, null));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => _table.UpdateReplyAsync(_team, Address, " ", true, (1, 1)));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => _table.UpdateLineupAsync(_team, Address, ["Alice", "Alice"], (1, 1)));
         var raw = Key(_team, Address);
         raw["match_date_time"] = new AttributeValue { N = "1" };
         raw["version"] = new AttributeValue { N = "1" };
