@@ -364,14 +364,9 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
             if (string.IsNullOrWhiteSpace(name) || value.M is not { } reply)
                 throw InvalidAttribute(RepliesAttribute);
 
-            var availability = reply.GetValueOrDefault(AvailabilityAttribute);
-            var available = availability switch
-            {
-                { IsBOOLSet: true, BOOL: bool flag } => flag,
-                { S: "available" } => true,
-                { S: "cannot_play" } => false,
-                _ => throw InvalidAttribute(AvailabilityAttribute)
-            };
+            if (reply.GetValueOrDefault(AvailabilityAttribute) is not { IsBOOLSet: true, BOOL: bool available })
+                throw InvalidAttribute(AvailabilityAttribute);
+
             replies.Add(name, available);
         }
 

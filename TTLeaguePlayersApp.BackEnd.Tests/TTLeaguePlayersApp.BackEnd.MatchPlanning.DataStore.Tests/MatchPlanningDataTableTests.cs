@@ -93,31 +93,6 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task List_ReadsPreviouslyStoredStringAvailabilityAndAuditFields()
-    {
-        var item = Key(_team, Address);
-        item["match_date_time"] = new AttributeValue { N = "100" };
-        item["version"] = new AttributeValue { N = "1" };
-        item["request"] = new AttributeValue { M = new()
-        {
-            ["requested"] = new AttributeValue { BOOL = true },
-            ["updated_at"] = new AttributeValue { N = "101" },
-            ["updated_by"] = new AttributeValue { S = "captain" }
-        }};
-        item["replies"] = new AttributeValue { M = new()
-        {
-            ["Alice"] = new AttributeValue { M = new() { ["availability"] = new AttributeValue { S = "available" } } },
-            ["Bob"] = new AttributeValue { M = new() { ["availability"] = new AttributeValue { S = "cannot_play" } } }
-        }};
-        await _client.PutItemAsync(new PutItemRequest { TableName = _tableName, Item = item });
-
-        var fixture = Assert.Single(await _table.ListAsync(_team));
-        Assert.True(fixture.AvailabilityRequested);
-        Assert.True(fixture.PlayersAvailability["Alice"]);
-        Assert.False(fixture.PlayersAvailability["Bob"]);
-    }
-
-    [Fact]
     public async Task Addresses_IsolateTeamPerspectiveDateSeasonAndDivision()
     {
         var scopes = new[]
