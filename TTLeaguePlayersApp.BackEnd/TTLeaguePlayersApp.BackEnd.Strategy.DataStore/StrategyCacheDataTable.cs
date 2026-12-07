@@ -3,7 +3,6 @@ using System.Text;
 using Amazon;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
-using Amazon.Runtime;
 
 namespace TTLeaguePlayersApp.BackEnd.Strategy.DataStore;
 
@@ -26,10 +25,12 @@ public sealed class StrategyCacheDataTable : IStrategyCacheDataTable, IDisposabl
     public StrategyCacheDataTable(Uri? localDynamoDbServiceUrl, RegionEndpoint? remoteDynamoDbRegion, string tablesNameSuffix)
     {
         _tableName = $"ttleague-strategy-{tablesNameSuffix}";
-        _client = localDynamoDbServiceUrl is null
-            ? new AmazonDynamoDBClient(new AmazonDynamoDBConfig { RegionEndpoint = remoteDynamoDbRegion })
-            : new AmazonDynamoDBClient(new BasicAWSCredentials("local", "local"),
-                new AmazonDynamoDBConfig { ServiceURL = localDynamoDbServiceUrl.ToString() });
+
+        var clientConfig = localDynamoDbServiceUrl != null
+            ? new AmazonDynamoDBConfig { ServiceURL = localDynamoDbServiceUrl.ToString() }
+            : new AmazonDynamoDBConfig { RegionEndpoint = remoteDynamoDbRegion };
+
+        _client = new AmazonDynamoDBClient(clientConfig);
     }
 
     public async Task<StrategySnapshot?> ReadSnapshotAsync(string league, string season, CancellationToken cancellationToken = default)

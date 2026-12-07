@@ -18,15 +18,13 @@ public sealed class StrategyCacheDataTableTests : IAsyncLifetime
     public StrategyCacheDataTableTests()
     {
         var config = new Configuration.DataStore.Loader().GetEnvironmentVariables().DynamoDB;
-        var localUrl = config.ServiceLocalUrl;
-        if (localUrl is null || config.TablesNameSuffix is not ("dev" or "test"))
+        if (config.ServiceLocalUrl is not { } localUrl || config.TablesNameSuffix is not ("dev" or "test"))
             throw new InvalidOperationException("Strategy cache datastore tests require a local dev or test table.");
 
-        var loopbackUrl = new UriBuilder(localUrl) { Host = "127.0.0.1" }.Uri;
         _tableName = $"ttleague-strategy-{config.TablesNameSuffix}";
-        _table = new StrategyCacheDataTable(loopbackUrl, null, config.TablesNameSuffix);
+        _table = new StrategyCacheDataTable(localUrl, null, config.TablesNameSuffix);
         _client = new AmazonDynamoDBClient(new BasicAWSCredentials("local", "local"),
-            new AmazonDynamoDBConfig { ServiceURL = loopbackUrl.ToString() });
+            new AmazonDynamoDBConfig { ServiceURL = localUrl.ToString() });
     }
 
     [Fact]
