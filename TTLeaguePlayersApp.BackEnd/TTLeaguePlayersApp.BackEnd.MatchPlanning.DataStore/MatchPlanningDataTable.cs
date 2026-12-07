@@ -91,10 +91,10 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         bool requested, (long MatchDateTime, long Version) expected)
     {
         var result = await UpdatePlanningFieldAsync(
-            team, fixture, expected, RequestAttribute, EncodeRequest(requested), requireExistingAttribute: !requested);
+            team, fixture, expected, RequestAttribute, EncodeRequest(requested), requireActiveRequest: !requested);
 
         if (!requested &&
-            result.CurrentFixture is { AvailabilityRequested: null } current &&
+            result.CurrentFixture is { AvailabilityRequested: false } current &&
             current.MatchDateTime == expected.MatchDateTime &&
             current.RetrievedVersion == expected.Version)
             return (expected.Version, null);
@@ -162,7 +162,7 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
     public void Dispose() => _client.Dispose();
 
     private async Task<(long? SavedVersion, MatchPlan? CurrentFixture)> UpdatePlanningFieldAsync(LeagueSeasonDivisionTeam team, UniqueFixture fixture, 
-        (long MatchDateTime, long Version) expected, string attribute, AttributeValue value, string? mapKey = null, bool requireExistingAttribute = false)
+        (long MatchDateTime, long Version) expected, string attribute, AttributeValue value, string? mapKey = null, bool requireActiveRequest = false)
     {
         var savedVersion = NextLock(expected.MatchDateTime, expected).Version;
         var names = LockAttributes();
@@ -177,13 +177,19 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         var values = ExpectedLockValues(expected);
         values[":value"] = value;
         values[":newVersion"] = Number(savedVersion);
+        var condition = ExpectedLockCondition;
+        if (requireActiveRequest)
+        {
+            names["#requested"] = RequestedAttribute;
+            values[":active"] = new AttributeValue { BOOL = true };
+            condition += " AND #field.#requested = :active";
+        }
+
         var request = new UpdateItemRequest
         {
             TableName = _tableName,
             Key = EncodeKey(team, fixture),
-            ConditionExpression = requireExistingAttribute
-                ? ExpectedLockCondition + " AND attribute_exists(#field)"
-                : ExpectedLockCondition,
+            ConditionExpression = condition,
             UpdateExpression = $"SET {fieldPath} = :value, #version = :newVersion",
             ExpressionAttributeNames = names,
             ExpressionAttributeValues = values,
@@ -266,8 +272,7 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         item[VersionAttribute] = Number(savedLock.Version);
         item[RepliesAttribute] = new AttributeValue { M = EncodeReplies(fixture.PlayersAvailability) };
 
-        if (fixture.AvailabilityRequested is { } requested)
-            item[RequestAttribute] = EncodeRequest(requested);
+        item[RequestAttribute] = EncodeRequest(fixture.AvailabilityRequested);
 
         if (fixture.MatchLineup is { } lineup)
             item[LineupAttribute] = EncodeLineup(lineup, nameof(fixture));
@@ -285,7 +290,7 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
 
         return new MatchPlan(
             address, kickoff,
-            item.ContainsKey(RequestAttribute) ? DecodeRequest(ReadMap(item, RequestAttribute)) : null,
+            item.ContainsKey(RequestAttribute) && DecodeRequest(ReadMap(item, RequestAttribute)),
             DecodeReplies(ReadMap(item, RepliesAttribute)),
             item.ContainsKey(LineupAttribute) ? DecodeLineup(ReadMap(item, LineupAttribute)) : null,
             version);

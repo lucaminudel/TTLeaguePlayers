@@ -15,7 +15,7 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
     private readonly Uri _localUrl;
     private readonly List<LeagueSeasonDivisionTeam> _scopes = new();
     private static readonly UniqueFixture Address = new("Home #1", "Away%2", new DateOnly(2026, 10, 7));
-    private static readonly MatchPlan Empty = new(Address, 0, null, new Dictionary<string, bool>(), null, null);
+    private static readonly MatchPlan Empty = new(Address, 0, false, new Dictionary<string, bool>(), null, null);
     private static readonly MatchPlan Full = new(
         Address, 0, false,
         new Dictionary<string, bool>
@@ -86,7 +86,9 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
                 Key = Key(_team, address),
                 ConsistentRead = true
             })).Item;
-            Assert.Equal(states[i].AvailabilityRequested is not null, raw.ContainsKey("request"));
+            var requested = raw["request"].M["requested"];
+            Assert.True(requested.IsBOOLSet);
+            Assert.Equal(states[i].AvailabilityRequested, requested.BOOL);
             Assert.Equal(states[i].MatchLineup is not null, raw.ContainsKey("lineup"));
             Assert.Equal(states[i].PlayersAvailability.Count, raw["replies"].M.Count);
         }
@@ -153,8 +155,11 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task WithdrawRequest_SkipsAnUnsetRequestOnlyWhenTheExpectedLockMatches()
+    public async Task WithdrawRequest_SkipsAnInactiveRequestOnlyWhenTheExpectedLockMatches()
     {
+        var missing = await _table.UpdateRequestAsync(_team, Address, requested: false, (100, 1));
+        Assert.Equal((null, null), missing);
+
         Assert.True((await PutAsync(_team, Address, 100, Empty, null)).Success);
 
         var staleKickoff = await _table.UpdateRequestAsync(_team, Address, requested: false, (99, 1));
@@ -167,7 +172,11 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
 
         Assert.Equal((2L, null), await _table.UpdateRequestAsync(_team, Address, requested: true, (100, 1)));
         Assert.Equal((3L, null), await _table.UpdateRequestAsync(_team, Address, requested: false, (100, 2)));
-        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 3), Empty with { AvailabilityRequested = false });
+        Assert.Equal((3L, null), await _table.UpdateRequestAsync(_team, Address, requested: false, (100, 3)));
+        var staleVersion = await _table.UpdateRequestAsync(_team, Address, requested: false, (100, 2));
+        Assert.Null(staleVersion.SavedVersion);
+        AssertFixture(staleVersion.CurrentFixture!, Address, (100, 3), Empty);
+        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 3), Empty);
     }
 
     [Fact]
