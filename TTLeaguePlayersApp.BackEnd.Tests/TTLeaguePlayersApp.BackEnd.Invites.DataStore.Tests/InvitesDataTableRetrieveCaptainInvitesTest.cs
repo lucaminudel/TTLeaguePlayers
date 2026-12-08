@@ -60,12 +60,16 @@ public class InvitesDataTableRetrieveCaptainInvitesTest : IAsyncLifetime
     [Fact]
     public async Task RetrievesAnAcceptedCaptainInvite_WithTheAcceptedAtTimestamp()
     {
-        var invite = await TrackedCreate(CaptainInvite("Alpha 2", accepted: false));
-        await _db.MarkInviteAccepted(invite.NanoId, 1786000000);
+        const string teamName = "Alpha 2";
+        const long acceptedAt = 1786000000;
+        var invite = await TrackedCreate(CaptainInvite(teamName, accepted: false));
+        await _db.MarkInviteAccepted(invite.NanoId, acceptedAt);
 
-        var found = await ReadUntilExpectedInvitesAreVisible(new[] { "Alpha 2" }, invite);
+        var found = await EventualConsistency.ReadUntilAsync(
+            () => _db.RetrieveCaptainInvitesForTeams(_league, Season, new[] { teamName }),
+            invites => invites.Any(result => result.NanoId == invite.NanoId && result.AcceptedAt == acceptedAt));
 
-        found.Should().ContainSingle().Which.AcceptedAt.Should().Be(1786000000);
+        found.Should().ContainSingle().Which.AcceptedAt.Should().Be(acceptedAt);
     }
 
     [Fact]
