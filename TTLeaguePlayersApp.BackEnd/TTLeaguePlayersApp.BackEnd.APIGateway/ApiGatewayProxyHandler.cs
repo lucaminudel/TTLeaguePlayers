@@ -690,7 +690,7 @@ public partial class ApiGatewayProxyHandler
         string ReadPathParameter(string name, int index)
         {
             var value = request.PathParameters?.TryGetValue(name, out var parameter) == true
-                ? (_matchPlanningUsesLocalTable ? parameter : parameter.Replace("%25", "%", StringComparison.OrdinalIgnoreCase))
+                ? (_matchPlanningUsesLocalTable ? parameter : Uri.UnescapeDataString(parameter))
                 : index < segments.Length ? Uri.UnescapeDataString(segments[index]) : null;
             if (string.IsNullOrWhiteSpace(value))
                 missingField ??= name;
