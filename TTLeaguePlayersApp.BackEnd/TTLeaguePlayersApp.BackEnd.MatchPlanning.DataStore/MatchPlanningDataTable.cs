@@ -12,8 +12,6 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
     private const string MatchDateTimeAttribute = "match_date_time";
     private const string VersionAttribute = "version";
 
-    private const string DateFormat = "yyyyMMdd";
-    private const string FixturePrefix = "FIXTURE";
     private const string RequestAttribute = "request";
     private const string RepliesAttribute = "replies";
     private const string LineupAttribute = "lineup";
@@ -41,7 +39,7 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         {
             TableName = _tableName,
             KeyConditionExpression = "PK = :team",
-            ExpressionAttributeValues = new() { [":team"] = EncodeTeamKey(team) },
+            ExpressionAttributeValues = new() { [":team"] = new AttributeValue { S = MatchPlanningKey.EncodeTeam(team) } },
             ConsistentRead = true
         };
         var fixtures = new List<MatchPlan>();
@@ -237,27 +235,13 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         }
     }
 
-    private static AttributeValue EncodeTeamKey(LeagueSeasonDivisionTeam team)
+    private static Dictionary<string, AttributeValue> EncodeKey(LeagueSeasonDivisionTeam team, UniqueFixture address)
     {
-        ArgumentNullException.ThrowIfNull(team);
-        var league = EncodeKeyComponent(team.League, nameof(team.League));
-        var season = EncodeKeyComponent(team.Season, nameof(team.Season));
-        var division = EncodeKeyComponent(team.Division, nameof(team.Division));
-        var teamName = EncodeKeyComponent(team.TeamName, nameof(team.TeamName));
-        return new AttributeValue { S = $"TEAM#{league}#{season}#{division}#{teamName}" };
-    }
-
-    private static Dictionary<string, AttributeValue> EncodeKey(
-        LeagueSeasonDivisionTeam team, UniqueFixture address)
-    {
-        ArgumentNullException.ThrowIfNull(address);
-        var home = EncodeKeyComponent(address.HomeTeam, nameof(address.HomeTeam));
-        var away = EncodeKeyComponent(address.AwayTeam, nameof(address.AwayTeam));
-        var date = address.MatchDate.ToString(DateFormat, CultureInfo.InvariantCulture);
-        return new Dictionary<string, AttributeValue>
+        var fixtureKey = MatchPlanningKey.EncodeFixture(address);
+        return new()
         {
-            ["PK"] = EncodeTeamKey(team),
-            ["SK"] = new AttributeValue { S = $"{FixturePrefix}#{home}#{away}#{date}" }
+            ["PK"] = new AttributeValue { S = MatchPlanningKey.EncodeTeam(team) },
+            ["SK"] = new AttributeValue { S = fixtureKey }
         };
     }
 
@@ -340,8 +324,8 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
     private static UniqueFixture DecodeAddress(string sortKey)
     {
         var parts = sortKey.Split('#');
-        if (parts is not [FixturePrefix, var encodedHome, var encodedAway, var dateText] ||
-            !DateOnly.TryParseExact(dateText, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        if (parts is not [MatchPlanningKey.FixturePrefix, var encodedHome, var encodedAway, var dateText] ||
+            !DateOnly.TryParseExact(dateText, MatchPlanningKey.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             throw InvalidAttribute("SK");
 
         var home = Uri.UnescapeDataString(encodedHome);
@@ -391,12 +375,6 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         names is { Count: >= 1 and <= 3 } &&
         names.All(name => !string.IsNullOrWhiteSpace(name)) &&
         names.Distinct(StringComparer.Ordinal).Count() == names.Count;
-
-    private static string EncodeKeyComponent(string value, string parameterName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value, parameterName);
-        return Uri.EscapeDataString(value);
-    }
 
     private static Dictionary<string, AttributeValue> ReadMap(Dictionary<string, AttributeValue> item, string attribute) =>
         item.GetValueOrDefault(attribute)?.M ?? throw InvalidAttribute(attribute);

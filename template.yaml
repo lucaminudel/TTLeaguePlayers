@@ -228,6 +228,13 @@ Resources:
               Resource: !GetAtt StrategyCacheTable.Arn
             - Effect: Allow
               Action:
+                - dynamodb:Query
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+              Resource: !GetAtt MatchPlanningTable.Arn
+            - Effect: Allow
+              Action:
                 - ses:SendEmail
                 - ses:SendRawEmail
               Resource: !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
