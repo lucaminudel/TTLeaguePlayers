@@ -1,15 +1,20 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Web;
 using System.Text;
 using System.Security;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Reflection;
 using System.Globalization;
+
 using Amazon.Lambda.Core;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
+
 using CurlImpersonate.Http;
+
 using TTLeaguePlayersApp.BackEnd.ClubsAndTournaments.DataStore;
 using TTLeaguePlayersApp.BackEnd.ClubsAndTournaments.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Cognito;
@@ -19,6 +24,8 @@ using TTLeaguePlayersApp.BackEnd.Invites.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Invites.DataStore;
 using TTLeaguePlayersApp.BackEnd.Kudos.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Kudos.DataStore;
+using TTLeaguePlayersApp.BackEnd.MatchPlanning.DataStore;
+using TTLeaguePlayersApp.BackEnd.MatchPlanning.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Strategy;
 using TTLeaguePlayersApp.BackEnd.Strategy.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Strategy.ScraperProxy;
@@ -30,6 +37,9 @@ namespace TTLeaguePlayersApp.BackEnd.APIGateway;
 
 public partial class ApiGatewayProxyHandler
 {
+    private const string MatchPlanningDateFormat = "yyyyMMdd";
+    private const string OptimisticLockConflict = "optimistic_lock_conflict";
+
     private readonly GetInviteLambda _getInviteLambda;
     private readonly CreateInviteLambda _createInviteLambda;
     private readonly AcceptInviteLambda _acceptInviteLambda;
@@ -53,6 +63,13 @@ public partial class ApiGatewayProxyHandler
     private readonly DeleteTournamentLambda _deleteTournamentLambda;
     private readonly GetTeamComparisonsLambda _getTeamComparisonsLambda;
     private readonly GetTableProjectionsLambda _getTableProjectionsLambda;
+    private readonly ListMatchPlansLambda? _listMatchPlansLambda;
+    private readonly SetAvailabilityRequestsLambda? _setAvailabilityRequestsLambda;
+    private readonly SubmitAvailabilityRepliesLambda? _submitAvailabilityRepliesLambda;
+    private readonly SetMatchLineupLambda? _setMatchLineupLambda;
+    private readonly UpdateMatchKickoffLambda? _updateMatchKickoffLambda;
+    private readonly DeleteMatchPlanLambda? _deleteMatchPlanLambda;
+    private readonly bool _matchPlanningUsesLocalTable;
     private readonly string _allowedOrigin;
     private readonly HashSet<string> _allowedOriginsWhitelist;
     private readonly ILoggerObserver _observer;
@@ -79,6 +96,15 @@ public partial class ApiGatewayProxyHandler
 
 
         var cognitoUsers = new CognitoUsers(new AmazonCognitoIdentityProviderClient(), config.Cognito.UserPoolId);
+
+        var matchPlanningTable = new MatchPlanningDataTable(config.DynamoDB.ServiceLocalUrl, region, config.DynamoDB.TablesNameSuffix);
+        _listMatchPlansLambda = new ListMatchPlansLambda(_observer, matchPlanningTable);
+        _setAvailabilityRequestsLambda = new SetAvailabilityRequestsLambda(_observer, matchPlanningTable);
+        _submitAvailabilityRepliesLambda = new SubmitAvailabilityRepliesLambda(_observer, matchPlanningTable);
+        _setMatchLineupLambda = new SetMatchLineupLambda(_observer, matchPlanningTable);
+        _updateMatchKickoffLambda = new UpdateMatchKickoffLambda(_observer, matchPlanningTable);
+        _deleteMatchPlanLambda = new DeleteMatchPlanLambda(_observer, matchPlanningTable);
+        _matchPlanningUsesLocalTable = config.DynamoDB.ServiceLocalUrl is not null;
 
         var invitesDataTable = new InvitesDataTable(config.DynamoDB.ServiceLocalUrl, region, config.DynamoDB.TablesNameSuffix);
         var sendInviteEmail = config.ApiGateWay.CreateInviteAutomaticallySendInviteEmail;
@@ -113,7 +139,7 @@ public partial class ApiGatewayProxyHandler
         _allowedOriginsWhitelist = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    public ApiGatewayProxyHandler(GetInviteLambda getInviteLambda, CreateInviteLambda createInviteLambda, AcceptInviteLambda markInviteAcceptedLambda, DeleteInviteLambda deleteInviteLambda, CreateKudosLambda createKudosLambda, DeleteKudosLambda deleteKudosLambda, RetrieveKudosGivenByPlayerLambda retrieveKudosGivenByPlayerLambda, RetrieveKudosAwardedToTeamLambda retrieveKudosAwardedToTeamLambda, RetrieveKudosStandingsLambda retrieveKudosStandingsLambda, InvitesDataTable invitesDataTable, KudosDataTable kudosDataTable, string allowedOrigin, GetTeamComparisonsLambda getTeamComparisonsLambda, GetTableProjectionsLambda getTableProjectionsLambda, ILoggerObserver observer, IEnumerable<string>? allowedOriginsWhitelist = null)
+    public ApiGatewayProxyHandler(GetInviteLambda getInviteLambda, CreateInviteLambda createInviteLambda, AcceptInviteLambda markInviteAcceptedLambda, DeleteInviteLambda deleteInviteLambda, CreateKudosLambda createKudosLambda, DeleteKudosLambda deleteKudosLambda, RetrieveKudosGivenByPlayerLambda retrieveKudosGivenByPlayerLambda, RetrieveKudosAwardedToTeamLambda retrieveKudosAwardedToTeamLambda, RetrieveKudosStandingsLambda retrieveKudosStandingsLambda, InvitesDataTable invitesDataTable, KudosDataTable kudosDataTable, string allowedOrigin, GetTeamComparisonsLambda getTeamComparisonsLambda, GetTableProjectionsLambda getTableProjectionsLambda, ILoggerObserver observer, IEnumerable<string>? allowedOriginsWhitelist = null, IMatchPlanningDataTable? matchPlanningDataTable = null)
     {
         _getInviteLambda = getInviteLambda;
         _createInviteLambda = createInviteLambda;
@@ -139,6 +165,15 @@ public partial class ApiGatewayProxyHandler
         _allowedOrigin = allowedOrigin; 
         _allowedOriginsWhitelist = new HashSet<string>(allowedOriginsWhitelist ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         _observer = observer;
+        if (matchPlanningDataTable is not null)
+        {
+            _listMatchPlansLambda = new ListMatchPlansLambda(_observer, matchPlanningDataTable);
+            _setAvailabilityRequestsLambda = new SetAvailabilityRequestsLambda(_observer, matchPlanningDataTable);
+            _submitAvailabilityRepliesLambda = new SubmitAvailabilityRepliesLambda(_observer, matchPlanningDataTable);
+            _setMatchLineupLambda = new SetMatchLineupLambda(_observer, matchPlanningDataTable);
+            _updateMatchKickoffLambda = new UpdateMatchKickoffLambda(_observer, matchPlanningDataTable);
+            _deleteMatchPlanLambda = new DeleteMatchPlanLambda(_observer, matchPlanningDataTable);
+        }
         _getTeamComparisonsLambda = getTeamComparisonsLambda;
         _getTableProjectionsLambda = getTableProjectionsLambda;
     }
@@ -153,8 +188,26 @@ public partial class ApiGatewayProxyHandler
             var path = NormalizePath(request.Path);
             var method = (request.HttpMethod ?? string.Empty).ToUpperInvariant();
 
+            var matchPlanningRoute = GetMatchPlanningRoute(request.Resource, path);
+
             var response = (method, path) switch
             {
+                //
+                // MATCH PLANNING ENDPOINTS
+                //
+                ("OPTIONS", _) when matchPlanningRoute == "fixtures" => CreatePreflightResponse("OPTIONS,GET", request),
+                ("OPTIONS", _) when matchPlanningRoute is "requests" or "replies" => CreatePreflightResponse("OPTIONS,POST", request),
+                ("OPTIONS", _) when matchPlanningRoute == "lineup" => CreatePreflightResponse("OPTIONS,PUT", request),
+                ("OPTIONS", _) when matchPlanningRoute == "match-date-time" => CreatePreflightResponse("OPTIONS,PATCH", request),
+                ("OPTIONS", _) when matchPlanningRoute == "fixture" => CreatePreflightResponse("OPTIONS,DELETE", request),
+
+                ("GET", _) when matchPlanningRoute == "fixtures" => await HandleListMatchPlans(request, context),
+                ("POST", _) when matchPlanningRoute == "requests" => await HandleAvailabilityRequests(request, context),
+                ("POST", _) when matchPlanningRoute == "replies" => await HandleAvailabilityReplies(request, context),
+                ("PUT", _) when matchPlanningRoute == "lineup" => await HandleMatchLineup(request, context),
+                ("PATCH", _) when matchPlanningRoute == "match-date-time" => await HandleMatchKickoff(request, context),
+                ("DELETE", _) when matchPlanningRoute == "fixture" => await HandleDeleteMatchPlan(request, context),
+                _ when matchPlanningRoute is not null => CreateResponse(HttpStatusCode.MethodNotAllowed, new { message = "Method Not Allowed" }),
 
                 //
                 // INVITES ENDPOINTS
@@ -380,6 +433,12 @@ public partial class ApiGatewayProxyHandler
             _observer.OnRuntimeError(ex, context, requestParameters.With(responseStatusCode));
             return CreateResponse(responseStatusCode, new { message = $"Request cancelled: {ex.Message}" });
         }
+        catch (TimeoutException ex) when (NormalizePath(request.Path).StartsWith("/match-planning/", StringComparison.Ordinal))
+        {
+            var responseStatusCode = HttpStatusCode.ServiceUnavailable;
+            _observer.OnRuntimeError(ex, context, requestParameters.With(responseStatusCode));
+            return CreateResponse(responseStatusCode, new { message = "Match Planning storage is temporarily unavailable." });
+        }
         catch (Exception ex) when (ex.GetType().FullName?.StartsWith("Amazon.") == true)
         {
             var responseStatusCode = HttpStatusCode.ServiceUnavailable;
@@ -395,6 +454,319 @@ public partial class ApiGatewayProxyHandler
             return CreateResponse(responseStatusCode, new { message = $"Internal Server Error: {{Additional info: Error type:{ex.GetType()}; Error message:{ex.Message}}}" });
         }
     }
+
+    private async Task<APIGatewayProxyResponse> HandleListMatchPlans(APIGatewayProxyRequest request, ILambdaContext context)
+    {
+        const string operation = ListMatchPlansLambda.Operation;
+        const string completionEvent = operation + " COMPLETED";
+        var fromHere = GetSource(nameof(ApiGatewayProxyHandler), nameof(HandleListMatchPlans));
+        var inParameters = GetInputParameters(request, includeQueryString: true);
+
+        _observer.OnBusinessEvent(operation, context, inParameters);
+
+        ExtractPlanningPathOrCreateResponseAndNotifyObserver(completionEvent, request, context, fromHere, inParameters,
+            includeFixture: false, out var team, out _, out var pathErrorResponse);
+        if (pathErrorResponse is not null)
+            return pathErrorResponse;
+
+        var userClaims = CognitoUsers.ExtractUserClaims(request.RequestContext?.Authorizer?.Claims,
+            _matchPlanningUsesLocalTable ? request.Headers : null!);
+
+        try
+        {
+            var handler = _listMatchPlansLambda ?? throw new InvalidOperationException("Match Planning handlers are not configured.");
+            var fixtures = await handler.HandleAsync(team, userClaims, context);
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.OK));
+            return CreateResponse(HttpStatusCode.OK, new { fixtures = fixtures.Select(MatchPlanResponse).ToArray() });
+        }
+        catch (ValidationException ex)
+        {
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.BadRequest, ex.Message));
+            return CreateResponse(HttpStatusCode.BadRequest, new { message = ex.Message, errors = ex.Errors });
+        }
+    }
+
+    private async Task<APIGatewayProxyResponse> HandleAvailabilityRequests(APIGatewayProxyRequest request, ILambdaContext context)
+    {
+        const string operation = SetAvailabilityRequestsLambda.Operation;
+        const string completionEvent = operation + " COMPLETED";
+        var fromHere = GetSource(nameof(ApiGatewayProxyHandler), nameof(HandleAvailabilityRequests));
+        var inParameters = GetInputParameters(request, includeQueryString: true);
+
+        _observer.OnBusinessEvent(operation, context, inParameters);
+
+        ExtractPlanningPathOrCreateResponseAndNotifyObserver(completionEvent, request, context, fromHere, inParameters,
+            includeFixture: false, out var team, out _, out var pathErrorResponse);
+        if (pathErrorResponse is not null)
+            return pathErrorResponse;
+
+        ExtractBodyOrCreateResponseAndNotifyObserver(completionEvent, context, request.Headers, request.Body, fromHere, inParameters,
+            out AvailabilityRequestsBody? body, out var bodyErrorResponse, exactJsonContentType: true);
+        if (body is null)
+            return bodyErrorResponse!;
+
+        var userClaims = CognitoUsers.ExtractUserClaims(request.RequestContext?.Authorizer?.Claims,
+            _matchPlanningUsesLocalTable ? request.Headers : null!);
+
+        try
+        {
+            var handler = _setAvailabilityRequestsLambda ?? throw new InvalidOperationException("Match Planning handlers are not configured.");
+            var entries = body.Fixtures?.Select(entry =>
+                entry is null ? null! : new AvailabilityRequest(entry.ToWrite(), entry.Requested)).ToArray();
+            var results = await handler.HandleAsync(team, entries, userClaims, context);
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.OK));
+            return CreateResponse(HttpStatusCode.OK, new { results = results.Select(MatchPlanningResultBody).ToArray() });
+        }
+        catch (ValidationException ex)
+        {
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.BadRequest, ex.Message));
+            return CreateResponse(HttpStatusCode.BadRequest, new { message = ex.Message, errors = ex.Errors });
+        }
+    }
+
+    private async Task<APIGatewayProxyResponse> HandleAvailabilityReplies(APIGatewayProxyRequest request, ILambdaContext context)
+    {
+        const string operation = SubmitAvailabilityRepliesLambda.Operation;
+        const string completionEvent = operation + " COMPLETED";
+        var fromHere = GetSource(nameof(ApiGatewayProxyHandler), nameof(HandleAvailabilityReplies));
+        var inParameters = GetInputParameters(request, includeQueryString: true);
+
+        _observer.OnBusinessEvent(operation, context, inParameters);
+
+        ExtractPlanningPathOrCreateResponseAndNotifyObserver(completionEvent, request, context, fromHere, inParameters,
+            includeFixture: false, out var team, out _, out var pathErrorResponse);
+        if (pathErrorResponse is not null)
+            return pathErrorResponse;
+
+        ExtractBodyOrCreateResponseAndNotifyObserver(completionEvent, context, request.Headers, request.Body, fromHere, inParameters,
+            out AvailabilityRepliesBody? body, out var bodyErrorResponse, exactJsonContentType: true);
+        if (body is null)
+            return bodyErrorResponse!;
+
+        var userClaims = CognitoUsers.ExtractUserClaims(request.RequestContext?.Authorizer?.Claims,
+            _matchPlanningUsesLocalTable ? request.Headers : null!);
+
+        try
+        {
+            var handler = _submitAvailabilityRepliesLambda ?? throw new InvalidOperationException("Match Planning handlers are not configured.");
+            var entries = body.Fixtures?.Select(entry =>
+                entry is null ? null! : new AvailabilityReply(entry.ToWrite(), entry.Available)).ToArray();
+            var results = await handler.HandleAsync(team, body.PlayerName, entries, userClaims, context);
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.OK));
+            return CreateResponse(HttpStatusCode.OK, new { results = results.Select(MatchPlanningResultBody).ToArray() });
+        }
+        catch (ValidationException ex)
+        {
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.BadRequest, ex.Message));
+            return CreateResponse(HttpStatusCode.BadRequest, new { message = ex.Message, errors = ex.Errors });
+        }
+    }
+
+    private async Task<APIGatewayProxyResponse> HandleMatchLineup(APIGatewayProxyRequest request, ILambdaContext context)
+    {
+        const string operation = SetMatchLineupLambda.Operation;
+        const string completionEvent = operation + " COMPLETED";
+        var fromHere = GetSource(nameof(ApiGatewayProxyHandler), nameof(HandleMatchLineup));
+        var inParameters = GetInputParameters(request, includeQueryString: true);
+
+        _observer.OnBusinessEvent(operation, context, inParameters);
+
+        ExtractPlanningPathOrCreateResponseAndNotifyObserver(completionEvent, request, context, fromHere, inParameters,
+            includeFixture: true, out var team, out var fixture, out var pathErrorResponse);
+        if (pathErrorResponse is not null)
+            return pathErrorResponse;
+
+        ExtractBodyOrCreateResponseAndNotifyObserver(completionEvent, context, request.Headers, request.Body, fromHere, inParameters,
+            out LineupBody? body, out var bodyErrorResponse, exactJsonContentType: true);
+        if (body is null)
+            return bodyErrorResponse!;
+
+        var userClaims = CognitoUsers.ExtractUserClaims(request.RequestContext?.Authorizer?.Claims,
+            _matchPlanningUsesLocalTable ? request.Headers : null!);
+
+        try
+        {
+            var handler = _setMatchLineupLambda ?? throw new InvalidOperationException("Match Planning handlers are not configured.");
+            var command = new MatchLineupCommand(new(fixture!, body.MatchDateTime, body.ExpectedVersion), body.PlayerNames);
+            var result = await handler.HandleAsync(team, command, userClaims, context);
+            var response = MatchPlanningWriteResponse(result);
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With((HttpStatusCode)response.StatusCode));
+            return response;
+        }
+        catch (ValidationException ex)
+        {
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.BadRequest, ex.Message));
+            return CreateResponse(HttpStatusCode.BadRequest, new { message = ex.Message, errors = ex.Errors });
+        }
+    }
+
+    private async Task<APIGatewayProxyResponse> HandleMatchKickoff(APIGatewayProxyRequest request, ILambdaContext context)
+    {
+        const string operation = UpdateMatchKickoffLambda.Operation;
+        const string completionEvent = operation + " COMPLETED";
+        var fromHere = GetSource(nameof(ApiGatewayProxyHandler), nameof(HandleMatchKickoff));
+        var inParameters = GetInputParameters(request, includeQueryString: true);
+
+        _observer.OnBusinessEvent(operation, context, inParameters);
+
+        ExtractPlanningPathOrCreateResponseAndNotifyObserver(completionEvent, request, context, fromHere, inParameters,
+            includeFixture: true, out var team, out var fixture, out var pathErrorResponse);
+        if (pathErrorResponse is not null)
+            return pathErrorResponse;
+
+        ExtractBodyOrCreateResponseAndNotifyObserver(completionEvent, context, request.Headers, request.Body, fromHere, inParameters,
+            out KickoffBody? body, out var bodyErrorResponse, exactJsonContentType: true);
+        if (body is null)
+            return bodyErrorResponse!;
+
+        var userClaims = CognitoUsers.ExtractUserClaims(request.RequestContext?.Authorizer?.Claims,
+            _matchPlanningUsesLocalTable ? request.Headers : null!);
+
+        try
+        {
+            var handler = _updateMatchKickoffLambda ?? throw new InvalidOperationException("Match Planning handlers are not configured.");
+            var command = new UpdateMatchKickoffCommand(fixture!, body.OldMatchDateTime, body.NewMatchDateTime, body.ExpectedVersion);
+            var result = await handler.HandleAsync(team, command, userClaims, context);
+            var response = MatchPlanningWriteResponse(result);
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With((HttpStatusCode)response.StatusCode));
+            return response;
+        }
+        catch (ValidationException ex)
+        {
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.BadRequest, ex.Message));
+            return CreateResponse(HttpStatusCode.BadRequest, new { message = ex.Message, errors = ex.Errors });
+        }
+    }
+
+    private async Task<APIGatewayProxyResponse> HandleDeleteMatchPlan(APIGatewayProxyRequest request, ILambdaContext context)
+    {
+        const string operation = DeleteMatchPlanLambda.Operation;
+        const string completionEvent = operation + " COMPLETED";
+        var fromHere = GetSource(nameof(ApiGatewayProxyHandler), nameof(HandleDeleteMatchPlan));
+        var inParameters = GetInputParameters(request, includeQueryString: true);
+
+        _observer.OnBusinessEvent(operation, context, inParameters);
+
+        ExtractPlanningPathOrCreateResponseAndNotifyObserver(completionEvent, request, context, fromHere, inParameters,
+            includeFixture: true, out var team, out var fixture, out var pathErrorResponse);
+        if (pathErrorResponse is not null)
+            return pathErrorResponse;
+
+        var query = request.QueryStringParameters ?? new Dictionary<string, string>();
+        if (!long.TryParse(GetParam(query, "old_match_date_time"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var oldKickoff))
+            return InvalidMatchPlanningRequest(completionEvent, context, fromHere, inParameters,
+                HttpStatusCode.BadRequest, "Query parameter 'old_match_date_time' must be a 64-bit integer.");
+        if (!long.TryParse(GetParam(query, "expected_version"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var version))
+            return InvalidMatchPlanningRequest(completionEvent, context, fromHere, inParameters,
+                HttpStatusCode.BadRequest, "Query parameter 'expected_version' must be a 64-bit integer.");
+
+        var userClaims = CognitoUsers.ExtractUserClaims(request.RequestContext?.Authorizer?.Claims,
+            _matchPlanningUsesLocalTable ? request.Headers : null!);
+
+        try
+        {
+            var handler = _deleteMatchPlanLambda ?? throw new InvalidOperationException("Match Planning handlers are not configured.");
+            var command = new DeleteMatchPlanCommand(fixture!, oldKickoff, version);
+            var result = await handler.HandleAsync(team, command, userClaims, context);
+            var response = MatchPlanningWriteResponse(result);
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With((HttpStatusCode)response.StatusCode));
+            return response;
+        }
+        catch (ValidationException ex)
+        {
+            _observer.OnRuntimeRegularEvent(completionEvent, fromHere, context, inParameters.With(HttpStatusCode.BadRequest, ex.Message));
+            return CreateResponse(HttpStatusCode.BadRequest, new { message = ex.Message, errors = ex.Errors });
+        }
+    }
+
+    private void ExtractPlanningPathOrCreateResponseAndNotifyObserver(
+        string eventName, APIGatewayProxyRequest request, ILambdaContext context, Dictionary<string, string> fromHere,
+        Dictionary<string, string> inParameters, bool includeFixture, out LeagueSeasonDivisionTeam team,
+        out UniqueFixture? fixture, out APIGatewayProxyResponse? createdResponse)
+    {
+        var segments = NormalizePath(request.Path).Split('/');
+        string? missingField = null;
+
+        string ReadPathParameter(string name, int index)
+        {
+            var value = request.PathParameters?.TryGetValue(name, out var parameter) == true
+                ? (_matchPlanningUsesLocalTable ? parameter : parameter.Replace("%25", "%", StringComparison.OrdinalIgnoreCase))
+                : index < segments.Length ? Uri.UnescapeDataString(segments[index]) : null;
+            if (string.IsNullOrWhiteSpace(value))
+                missingField ??= name;
+            return value ?? string.Empty;
+        }
+
+        team = new LeagueSeasonDivisionTeam(ReadPathParameter("league", 2), ReadPathParameter("season", 3),
+            ReadPathParameter("division", 4), ReadPathParameter("team_name", 5));
+        fixture = null;
+        if (includeFixture && missingField is null)
+        {
+            var home = ReadPathParameter("home_team", 7);
+            var away = ReadPathParameter("away_team", 8);
+            var date = ReadPathParameter("fixture_date", 9);
+            if (TryReadPlanningDate(date, out var parsedDate))
+                fixture = new UniqueFixture(home, away, parsedDate);
+        }
+
+        createdResponse = null;
+        if (missingField is not null)
+            createdResponse = InvalidMatchPlanningRequest(eventName, context, fromHere, inParameters,
+                HttpStatusCode.BadRequest, $"Missing path parameter '{missingField}'.");
+        else if (includeFixture && fixture is null)
+            createdResponse = InvalidMatchPlanningRequest(eventName, context, fromHere, inParameters,
+                HttpStatusCode.BadRequest, "fixture_date must be a date in yyyyMMdd format.");
+    }
+
+    private APIGatewayProxyResponse InvalidMatchPlanningRequest(string eventName, ILambdaContext context,
+        Dictionary<string, string> fromHere, Dictionary<string, string> inParameters, HttpStatusCode status, string message)
+    {
+        _observer.OnRuntimeIrregularEvent(eventName, fromHere, context, inParameters.With(status, message));
+        return CreateResponse(status, new { message });
+    }
+
+    private APIGatewayProxyResponse MatchPlanningWriteResponse(MatchPlanningResult result) => result switch
+    {
+        MatchPlanningResult.Saved saved => CreateResponse(HttpStatusCode.OK,
+            new { stored_match_date_time = saved.Lock.StoredMatchDateTime, version = saved.Lock.Version }),
+        MatchPlanningResult.Deleted => CreateResponse(HttpStatusCode.NoContent),
+        MatchPlanningResult.Conflict conflict => CreateResponse(HttpStatusCode.Conflict, MatchPlanningResultBody(conflict)),
+        _ => throw new ArgumentOutOfRangeException(nameof(result))
+    };
+
+    private static object MatchPlanningResultBody(MatchPlanningResult result) => result switch
+    {
+        MatchPlanningResult.Saved saved => new
+        {
+            home_team = saved.Fixture.HomeTeam, away_team = saved.Fixture.AwayTeam, fixture_date = FormatPlanningDate(saved.Fixture.MatchDate),
+            stored_match_date_time = saved.Lock.StoredMatchDateTime, version = saved.Lock.Version
+        },
+        MatchPlanningResult.NoOp noOp => new
+        {
+            home_team = noOp.Fixture.HomeTeam, away_team = noOp.Fixture.AwayTeam, fixture_date = FormatPlanningDate(noOp.Fixture.MatchDate),
+            stored_match_date_time = noOp.Lock?.StoredMatchDateTime, version = noOp.Lock?.Version, code = "no_op"
+        },
+        MatchPlanningResult.Conflict conflict => new
+        {
+            home_team = conflict.Fixture.HomeTeam, away_team = conflict.Fixture.AwayTeam,
+            fixture_date = FormatPlanningDate(conflict.Fixture.MatchDate), code = OptimisticLockConflict,
+            current_fixture = conflict.CurrentFixture is { } fixture ? MatchPlanResponse(fixture) : null
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(result))
+    };
+
+    private static object MatchPlanResponse(StoredMatchPlan plan) => new
+    {
+        home_team = plan.Fixture.HomeTeam, away_team = plan.Fixture.AwayTeam,
+        fixture_date = FormatPlanningDate(plan.Fixture.MatchDate), stored_match_date_time = plan.StoredMatchDateTime,
+        version = plan.Version, availability_requested = plan.AvailabilityRequested, players_availability = plan.PlayersAvailability,
+        match_lineup = plan.MatchLineup
+    };
+
+    private static bool TryReadPlanningDate(string? value, out DateOnly date) =>
+        DateOnly.TryParseExact(value, MatchPlanningDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+
+    private static string FormatPlanningDate(DateOnly date) => date.ToString(MatchPlanningDateFormat, CultureInfo.InvariantCulture);
 
     private async Task<APIGatewayProxyResponse> HandleTeamComparisons(APIGatewayProxyRequest request, ILambdaContext context)
     {
@@ -1158,14 +1530,17 @@ public partial class ApiGatewayProxyHandler
         createdResponse = CreateResponse(responseStatusCode, new { message = errorMessage });            
     }
 
-    private void ExtractBodyOrCreateResponseAndNotifyObserver<T>(string eventName, ILambdaContext context, IDictionary<string, string> headers, string body, Dictionary<string, string> fromHere, Dictionary<string, string> inParameters, out T? createRequest, out  APIGatewayProxyResponse?  createdResponse)
+    private void ExtractBodyOrCreateResponseAndNotifyObserver<T>(string eventName, ILambdaContext context, IDictionary<string, string> headers, string body, Dictionary<string, string> fromHere, Dictionary<string, string> inParameters, out T? createRequest, out APIGatewayProxyResponse? createdResponse, bool exactJsonContentType = false)
         where T : class
     {
-        if (!IsJsonContentType(headers, out var contentTypeErrorMessage))
+        if (!IsJsonContentType(headers, out var contentTypeErrorMessage, exactJsonContentType))
         {
-            var responseStatusCode = HttpStatusCode.UnsupportedMediaType;;
+            var responseStatusCode = HttpStatusCode.UnsupportedMediaType;
+            var parameters = inParameters.With(responseStatusCode, contentTypeErrorMessage);
+            if (!exactJsonContentType)
+                parameters["Headers"] = JsonSerializer.Serialize(headers);
 
-            _observer.OnRuntimeIrregularEvent(eventName, fromHere, context, inParameters.With(responseStatusCode, contentTypeErrorMessage).With("Headers", JsonSerializer.Serialize(headers)));
+            _observer.OnRuntimeIrregularEvent(eventName, fromHere, context, parameters);
 
             createRequest = null;
             createdResponse = CreateResponse(responseStatusCode, new { message = contentTypeErrorMessage });
@@ -1317,10 +1692,23 @@ public partial class ApiGatewayProxyHandler
         return _allowedOrigin;
     }
 
-    private static bool IsJsonContentType(IDictionary<string, string>? headers, out string error)
+    private static bool IsJsonContentType(IDictionary<string, string>? headers, out string error, bool exactJsonContentType = false)
     {
         error = string.Empty;
         if (headers is null) { return true; }
+
+        if (exactJsonContentType)
+        {
+            var contentType = headers.FirstOrDefault(header => header.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)).Value;
+            if (string.IsNullOrWhiteSpace(contentType) ||
+                (MediaTypeHeaderValue.TryParse(contentType, out var parsed) &&
+                 (string.Equals(parsed.MediaType, "application/json", StringComparison.OrdinalIgnoreCase) ||
+                  string.Equals(parsed.MediaType, "text/json", StringComparison.OrdinalIgnoreCase))))
+                return true;
+
+            error = "Expected application/json.";
+            return false;
+        }
 
         if (headers.TryGetValue("Content-Type", out var ct) || headers.TryGetValue("content-type", out ct))
         {
@@ -1618,6 +2006,24 @@ public partial class ApiGatewayProxyHandler
         }
     }
 
+    private static string? GetMatchPlanningRoute(string? resource, string path)
+    {
+        if (!path.StartsWith("/match-planning/", StringComparison.Ordinal))
+            return null;
+
+        var route = resource?.StartsWith("/match-planning/", StringComparison.Ordinal) == true ? resource : path;
+        return route.Split('/') switch
+        {
+            ["", "match-planning", _, _, _, _, "fixtures"] => "fixtures",
+            ["", "match-planning", _, _, _, _, "fixtures", "requests"] => "requests",
+            ["", "match-planning", _, _, _, _, "fixtures", "replies"] => "replies",
+            ["", "match-planning", _, _, _, _, "fixtures", _, _, _] => "fixture",
+            ["", "match-planning", _, _, _, _, "fixtures", _, _, _, "lineup"] => "lineup",
+            ["", "match-planning", _, _, _, _, "fixtures", _, _, _, "match-date-time"] => "match-date-time",
+            _ => null
+        };
+    }
+
     // Path shape helpers
     // /clubs/{location}                                    -> 2 segments, starts with clubs
     // /clubs/{location}/{clubName}                         -> 3 segments, starts with clubs
@@ -1661,8 +2067,101 @@ public partial class ApiGatewayProxyHandler
         return new Dictionary<string, string> { ["Class"] = className, ["Method"] = methodName };
     }
 
-    private Dictionary<string, string>  GetInputParameters(APIGatewayProxyRequest request) {
-         return new() { ["RequestPath"] = request.Path ?? string.Empty, ["RequestBody"] = request.Body ?? string.Empty };
+    private Dictionary<string, string> GetInputParameters(APIGatewayProxyRequest request, bool includeQueryString = false)
+    {
+        var parameters = new Dictionary<string, string>
+        {
+            ["RequestPath"] = request.Path ?? string.Empty,
+            ["RequestBody"] = request.Body ?? string.Empty
+        };
+        if (includeQueryString && (request.QueryStringParameters is not null || request.HttpMethod == "DELETE"))
+            parameters["QueryString"] = JsonSerializer.Serialize(request.QueryStringParameters);
+
+        return parameters;
     }
 
+    private sealed class AvailabilityRequestsBody
+    {
+        [JsonPropertyName("fixtures")]
+        public required RequestEntry?[]? Fixtures { get; init; }
+    }
+
+    private sealed class AvailabilityRepliesBody
+    {
+        [JsonPropertyName("player_name")]
+        public required string PlayerName { get; init; }
+
+        [JsonPropertyName("fixtures")]
+        public required ReplyEntry?[]? Fixtures { get; init; }
+    }
+
+    private class FixtureWriteBody
+    {
+        [JsonPropertyName("match_date_time")]
+        public required long MatchDateTime { get; init; }
+
+        [JsonPropertyName("expected_version")]
+        public required long? ExpectedVersion { get; init; }
+
+        [JsonPropertyName("home_team")]
+        public required string HomeTeam { get; init; }
+
+        [JsonPropertyName("away_team")]
+        public required string AwayTeam { get; init; }
+
+        [JsonPropertyName("fixture_date")]
+        [JsonConverter(typeof(PlanningDateConverter))]
+        public required DateOnly Date { get; init; }
+
+        internal MatchPlanningWrite ToWrite() => new(new(HomeTeam, AwayTeam, Date), MatchDateTime, ExpectedVersion);
+    }
+
+    private sealed class RequestEntry : FixtureWriteBody
+    {
+        [JsonPropertyName("requested")]
+        public required bool Requested { get; init; }
+    }
+
+    private sealed class ReplyEntry : FixtureWriteBody
+    {
+        [JsonPropertyName("availability")]
+        public required bool Available { get; init; }
+    }
+
+    private sealed class LineupBody
+    {
+        [JsonPropertyName("match_date_time")]
+        public required long MatchDateTime { get; init; }
+
+        [JsonPropertyName("expected_version")]
+        public required long? ExpectedVersion { get; init; }
+
+        [JsonPropertyName("player_names")]
+        public required string[] PlayerNames { get; init; }
+    }
+
+    private sealed class KickoffBody
+    {
+        [JsonPropertyName("old_match_date_time")]
+        public required long OldMatchDateTime { get; init; }
+
+        [JsonPropertyName("new_match_date_time")]
+        public required long NewMatchDateTime { get; init; }
+
+        [JsonPropertyName("expected_version")]
+        public required long ExpectedVersion { get; init; }
+    }
+
+    private sealed class PlanningDateConverter : JsonConverter<DateOnly>
+    {
+        public override DateOnly Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String && TryReadPlanningDate(reader.GetString(), out var date))
+                return date;
+            throw new JsonException("fixture_date must be a date in yyyyMMdd format.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, DateOnly value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(FormatPlanningDate(value));
+    }
 }

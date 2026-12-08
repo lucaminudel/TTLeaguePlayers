@@ -322,6 +322,90 @@ Resources:
             RestApiId: !Ref ApiGatewayApi
             Path: /{proxy+}
             Method: ANY
+        MatchPlanningFixturesGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures
+            Method: GET
+        MatchPlanningFixturesOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        MatchPlanningRequestsPost:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/requests
+            Method: POST
+        MatchPlanningRequestsOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/requests
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        MatchPlanningRepliesPost:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/replies
+            Method: POST
+        MatchPlanningRepliesOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/replies
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        MatchPlanningLineupPut:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/{home_team}/{away_team}/{fixture_date}/lineup
+            Method: PUT
+        MatchPlanningLineupOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/{home_team}/{away_team}/{fixture_date}/lineup
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        MatchPlanningKickoffPatch:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/{home_team}/{away_team}/{fixture_date}/match-date-time
+            Method: PATCH
+        MatchPlanningKickoffOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/{home_team}/{away_team}/{fixture_date}/match-date-time
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        MatchPlanningFixtureDelete:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/{home_team}/{away_team}/{fixture_date}
+            Method: DELETE
+        MatchPlanningFixtureOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGatewayApi
+            Path: /match-planning/{league}/{season}/{division}/{team_name}/fixtures/{home_team}/{away_team}/{fixture_date}
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
         # OPTIONS handlers for protected endpoints (bypass auth for CORS preflight)
         # The explicit OPTIONS resource also needs its own protected POST route.
         FrontendEventsPost:
