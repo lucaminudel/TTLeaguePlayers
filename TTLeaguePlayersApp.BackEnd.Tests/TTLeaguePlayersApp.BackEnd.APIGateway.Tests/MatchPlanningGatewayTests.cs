@@ -11,10 +11,10 @@ namespace TTLeaguePlayersApp.BackEnd.APIGateway.Tests;
 public class MatchPlanningGatewayTests
 {
     private const string BasePath = "/match-planning/CLTTL/2026/Division%201/Home%20%2B%20%252F/fixtures";
-    private const string FixturePath = BasePath + "/Home%20%2B%20%252F/Away%20%25%23%20Caf%C3%A9/20261007";
+    private const string FixturePath = BasePath + "/Home%20%2B%20%252F/Away%20%25%20Caf%C3%A9/20261007";
     private const long Kickoff = 1791403200;
     private static readonly LeagueSeasonDivisionTeam Team = new("CLTTL", "2026", "Division 1", "Home + %2F");
-    private static readonly UniqueFixture Fixture = new("Home + %2F", "Away %# Café", new DateOnly(2026, 10, 7));
+    private static readonly UniqueFixture Fixture = new("Home + %2F", "Away % Café", new DateOnly(2026, 10, 7));
 
     private readonly TestLambdaContext _context = new() { AwsRequestId = "match-planning-request" };
     private readonly GatewayTable _table = new();
@@ -33,7 +33,7 @@ public class MatchPlanningGatewayTests
         using var readJson = JsonDocument.Parse(read.Body);
         var fixture = Assert.Single(readJson.RootElement.GetProperty("fixtures").EnumerateArray());
         Assert.Equal("Home + %2F", fixture.GetProperty("home_team").GetString());
-        Assert.Equal("Away %# Café", fixture.GetProperty("away_team").GetString());
+        Assert.Equal("Away % Café", fixture.GetProperty("away_team").GetString());
         Assert.Equal("20261007", fixture.GetProperty("fixture_date").GetString());
         Assert.Equal(Kickoff, fixture.GetProperty("stored_match_date_time").GetInt64());
         Assert.True(fixture.GetProperty("availability_requested").GetBoolean());
@@ -45,7 +45,7 @@ public class MatchPlanningGatewayTests
         request.PathParameters = new Dictionary<string, string>
         {
             ["league"] = "CLTTL", ["season"] = "2026", ["division"] = "Division%201", ["team_name"] = "Home%20%2B%20%252F",
-            ["home_team"] = "Home%20%2B%20%252F", ["away_team"] = "Away%20%25%23%20Caf%C3%A9", ["fixture_date"] = "20261007"
+            ["home_team"] = "Home%20%2B%20%252F", ["away_team"] = "Away%20%25%20Caf%C3%A9", ["fixture_date"] = "20261007"
         };
         request.QueryStringParameters = new Dictionary<string, string>
         {
@@ -75,9 +75,9 @@ public class MatchPlanningGatewayTests
         _table.Existing = new MatchPlan(Fixture, Kickoff, false, new Dictionary<string, bool>(), null, 4);
         var request = Request("POST", BasePath + "/requests", """
             {"fixtures":[
-              {"home_team":"Home + %2F","away_team":"Away %# Café","fixture_date":"20261007","match_date_time":1791403200,"expected_version":2,"requested":true},
-              {"home_team":"Home + %2F","away_team":"Away %# Café","fixture_date":"20261008","match_date_time":1791403200,"expected_version":null,"requested":true},
-              {"home_team":"Home + %2F","away_team":"Away %# Café","fixture_date":"20261009","match_date_time":1791403200,"expected_version":null,"requested":false}
+              {"home_team":"Home + %2F","away_team":"Away % Café","fixture_date":"20261007","match_date_time":1791403200,"expected_version":2,"requested":true},
+              {"home_team":"Home + %2F","away_team":"Away % Café","fixture_date":"20261008","match_date_time":1791403200,"expected_version":null,"requested":true},
+              {"home_team":"Home + %2F","away_team":"Away % Café","fixture_date":"20261009","match_date_time":1791403200,"expected_version":null,"requested":false}
             ]}
             """);
         var response = await Gateway().Dispatch(request, _context);

@@ -13,10 +13,10 @@ public class MatchPlanningAcceptanceTests : IAsyncLifetime
 {
     private const long Kickoff = 1791403200;
     private const string FixtureDate = "20261007";
-    private const string Home = "Home +%# Café";
-    private const string Away = "Away +%# Équipe";
+    private const string Home = "Home +%20 Café";
+    private const string Away = "Away +% Équipe";
     private const string Player = "Acceptance Player";
-    private readonly string _team = $"Acceptance +%# Équipe {Guid.NewGuid():N}";
+    private readonly string _team = $"Acceptance +%23 Équipe {Guid.NewGuid():N}";
     private readonly HttpClient _httpClient;
     private readonly string _userPoolId;
     private readonly string _clientId;
@@ -181,7 +181,21 @@ public class MatchPlanningAcceptanceTests : IAsyncLifetime
         conflict.RootElement.GetProperty("code").GetString().Should().Be("optimistic_lock_conflict");
         AssertFixture(conflict.RootElement.GetProperty("current_fixture"));
 
-        using var deleted = await _httpClient.DeleteAsync($"{FixturePath}?old_match_date_time={Kickoff + 1800}&expected_version=4");
+        using var removal = await _httpClient.PutAsync(FixturePath + "/lineup", Json(new
+        {
+            match_date_time = Kickoff + 1800, expected_version = 4, player_names = Array.Empty<string>()
+        }));
+        removal.StatusCode.Should().Be(HttpStatusCode.OK, await removal.Content.ReadAsStringAsync());
+        using var removalJson = JsonDocument.Parse(await removal.Content.ReadAsStringAsync());
+        removalJson.RootElement.GetProperty("version").GetInt64().Should().Be(5);
+
+        using var afterRemoval = await ReadAsync();
+        var remaining = afterRemoval.RootElement.GetProperty("fixtures").EnumerateArray().Should().ContainSingle().Subject;
+        remaining.GetProperty("match_lineup").ValueKind.Should().Be(JsonValueKind.Null);
+        remaining.GetProperty("availability_requested").GetBoolean().Should().BeTrue();
+        remaining.GetProperty("players_availability").GetProperty(Player).GetBoolean().Should().BeFalse();
+
+        using var deleted = await _httpClient.DeleteAsync($"{FixturePath}?old_match_date_time={Kickoff + 1800}&expected_version=5");
         deleted.StatusCode.Should().Be(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
         using var after = await ReadAsync();
         after.RootElement.GetProperty("fixtures").GetArrayLength().Should().Be(0);

@@ -12,12 +12,12 @@ internal sealed class MatchPlanningValidation
     internal void ValidateTeam(LeagueSeasonDivisionTeam team)
     {
         var initialErrorCount = _errors.Count;
-        RequireText(team.League, "league");
-        RequireText(team.Season, "season");
-        RequireText(team.Division, "division");
-        RequireText(team.TeamName, "team_name");
+        RequireKeyComponent(team.League, "league");
+        RequireKeyComponent(team.Season, "season");
+        RequireKeyComponent(team.Division, "division");
+        RequireKeyComponent(team.TeamName, "team_name");
         if (_errors.Count == initialErrorCount && !MatchPlanningKey.FitsTeam(team))
-            _errors.Add("The encoded team address is too long.");
+            _errors.Add("The team address is too long.");
     }
 
     internal bool ValidateFixture(UniqueFixture? fixture, string prefix = "")
@@ -29,10 +29,10 @@ internal sealed class MatchPlanningValidation
         }
 
         var initialErrorCount = _errors.Count;
-        RequireText(fixture.HomeTeam, prefix + "home_team");
-        RequireText(fixture.AwayTeam, prefix + "away_team");
+        RequireKeyComponent(fixture.HomeTeam, prefix + "home_team");
+        RequireKeyComponent(fixture.AwayTeam, prefix + "away_team");
         if (_errors.Count == initialErrorCount && !MatchPlanningKey.FitsFixture(fixture))
-            _errors.Add($"{prefix}fixture address is too long when encoded.");
+            _errors.Add($"{prefix}fixture address is too long.");
 
         return _errors.Count == initialErrorCount;
     }
@@ -83,12 +83,14 @@ internal sealed class MatchPlanningValidation
         ValidateFixture(command.Write.Fixture);
         ValidateWriteLock(command.Write, "");
         var names = command.PlayerNames;
-        if (names is not { Count: >= 1 and <= 3 } ||
+        if (names is not { Count: <= 3 } ||
             names.Any(string.IsNullOrWhiteSpace) ||
             names.Distinct(StringComparer.Ordinal).Count() != names.Count)
         {
-            _errors.Add("player_names must contain one to three distinct, nonblank names.");
+            _errors.Add("player_names must contain at most three distinct, nonblank names.");
         }
+        else if (names.Count == 0 && command.Write.ExpectedVersion is null)
+            _errors.Add("expected_version is required to remove a lineup.");
     }
 
     internal void ThrowIfInvalid()
@@ -102,6 +104,13 @@ internal sealed class MatchPlanningValidation
         ValidateKickoff(write.MatchDateTime, prefix + "match_date_time");
         if (write.ExpectedVersion is long version)
             ValidateExpectedVersion(version, incrementsVersion: true, prefix);
+    }
+
+    private void RequireKeyComponent(string value, string field)
+    {
+        RequireText(value, field);
+        if (value?.Contains(MatchPlanningKey.KeySeparator) == true)
+            _errors.Add($"{field} cannot contain '{MatchPlanningKey.KeySeparator}'.");
     }
 
     private void RequireText(string value, string field)

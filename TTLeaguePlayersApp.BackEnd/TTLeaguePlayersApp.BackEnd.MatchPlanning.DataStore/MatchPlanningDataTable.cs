@@ -109,7 +109,8 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
 
     public Task<(long? SavedVersion, MatchPlan? CurrentFixture)> UpdateLineupAsync(LeagueSeasonDivisionTeam team, UniqueFixture fixture,
         IReadOnlyList<string> playerNames, (long MatchDateTime, long Version) expected) =>
-        UpdatePlanningFieldAsync(team, fixture, expected, LineupAttribute, EncodeLineup(playerNames, nameof(playerNames)));
+        UpdatePlanningFieldAsync(team, fixture, expected, LineupAttribute,
+            playerNames is { Count: 0 } ? null : EncodeLineup(playerNames, nameof(playerNames)));
 
     public Task<(bool Success, MatchPlan? CurrentFixture)> UpdateKickoffAsync(
         LeagueSeasonDivisionTeam team, MatchPlan fixture, long newMatchDateTime)
@@ -160,7 +161,7 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
     public void Dispose() => _client.Dispose();
 
     private async Task<(long? SavedVersion, MatchPlan? CurrentFixture)> UpdatePlanningFieldAsync(LeagueSeasonDivisionTeam team, UniqueFixture fixture, 
-        (long MatchDateTime, long Version) expected, string attribute, AttributeValue value, string? mapKey = null, bool requireActiveRequest = false)
+        (long MatchDateTime, long Version) expected, string attribute, AttributeValue? value, string? mapKey = null, bool requireActiveRequest = false)
     {
         var savedVersion = NextLock(expected.MatchDateTime, expected).Version;
         var names = LockAttributes();
@@ -173,7 +174,8 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
         }
 
         var values = ExpectedLockValues(expected);
-        values[":value"] = value;
+        if (value is not null)
+            values[":value"] = value;
         values[":newVersion"] = Number(savedVersion);
         var condition = ExpectedLockCondition;
         if (requireActiveRequest)
@@ -188,7 +190,9 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
             TableName = _tableName,
             Key = EncodeKey(team, fixture),
             ConditionExpression = condition,
-            UpdateExpression = $"SET {fieldPath} = :value, #version = :newVersion",
+            UpdateExpression = value is null
+                ? $"SET #version = :newVersion REMOVE {fieldPath}"
+                : $"SET {fieldPath} = :value, #version = :newVersion",
             ExpressionAttributeNames = names,
             ExpressionAttributeValues = values,
             ReturnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD
@@ -323,13 +327,11 @@ public sealed class MatchPlanningDataTable : IMatchPlanningDataTable, IDisposabl
 
     private static UniqueFixture DecodeAddress(string sortKey)
     {
-        var parts = sortKey.Split('#');
-        if (parts is not [MatchPlanningKey.FixturePrefix, var encodedHome, var encodedAway, var dateText] ||
+        var parts = sortKey.Split(MatchPlanningKey.KeySeparator);
+        if (parts is not [MatchPlanningKey.FixturePrefix, var home, var away, var dateText] ||
             !DateOnly.TryParseExact(dateText, MatchPlanningKey.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             throw InvalidAttribute("SK");
 
-        var home = Uri.UnescapeDataString(encodedHome);
-        var away = Uri.UnescapeDataString(encodedAway);
         if (string.IsNullOrWhiteSpace(home) || string.IsNullOrWhiteSpace(away))
             throw InvalidAttribute("SK");
 

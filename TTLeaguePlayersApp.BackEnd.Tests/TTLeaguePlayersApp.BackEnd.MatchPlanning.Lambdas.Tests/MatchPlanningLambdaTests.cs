@@ -309,7 +309,7 @@ public class MatchPlanningLambdaTests
     public async Task LineupCollectsAddressKickoffVersionAndPlayerListErrorsBeforeWriting()
     {
         var lambda = new SetMatchLineupLambda(_observer, _table);
-        var command = new MatchLineupCommand(new(Fixture with { AwayTeam = "" }, long.MaxValue, 0), []);
+        var command = new MatchLineupCommand(new(Fixture with { AwayTeam = "" }, long.MaxValue, 0), [" "]);
 
         var error = await Assert.ThrowsAsync<ValidationException>(() => lambda.HandleAsync(Team, command, Claims(), _context));
 
@@ -318,7 +318,7 @@ public class MatchPlanningLambdaTests
                 "away_team is required.",
                 "match_date_time must be a representable Unix timestamp in seconds.",
                 "expected_version must be positive.",
-                "player_names must contain one to three distinct, nonblank names."
+                "player_names must contain at most three distinct, nonblank names."
             ], error.Errors);
     }
 
@@ -409,10 +409,10 @@ public class MatchPlanningLambdaTests
     }
 
     [Fact]
-    public async Task RequestBatchRejectsAnOversizedEscapedFixtureKeyBeforeTheFirstWrite()
+    public async Task RequestBatchRejectsAnOversizedFixtureKeyBeforeTheFirstWrite()
     {
         var lambda = new SetAvailabilityRequestsLambda(_observer, _table);
-        var invalidFixture = ReturnFixture with { AwayTeam = new string('é', 200) };
+        var invalidFixture = ReturnFixture with { AwayTeam = new string('é', 600) };
 
         var error = await Assert.ThrowsAsync<ValidationException>(() => lambda.HandleAsync(Team,
             [new(new(Fixture, SavedKickoff, null), true), new(new(invalidFixture, MovedKickoff, null), true)],
@@ -422,10 +422,10 @@ public class MatchPlanningLambdaTests
     }
 
     [Fact]
-    public async Task ListRejectsAnOversizedEscapedTeamKeyBeforeQuerying()
+    public async Task ListRejectsAnOversizedTeamKeyBeforeQuerying()
     {
         var lambda = new ListMatchPlansLambda(_observer, _table);
-        var invalidTeam = Team with { TeamName = new string('é', 400) };
+        var invalidTeam = Team with { TeamName = new string('é', 1_024) };
 
         var error = await Assert.ThrowsAsync<ValidationException>(() => lambda.HandleAsync(invalidTeam, Claims(), _context));
 
@@ -433,7 +433,31 @@ public class MatchPlanningLambdaTests
     }
 
     [Fact]
-    public async Task FirstRequestAcceptsTheMaximumEncodedTeamAndFixtureKeyLengths()
+    public async Task ListRejectsThePartitionKeySeparatorBeforeQuerying()
+    {
+        var lambda = new ListMatchPlansLambda(_observer, _table);
+        var error = await Assert.ThrowsAsync<ValidationException>(() => lambda.HandleAsync(
+            Team with { Division = "Division #4", TeamName = "Morpeth #10" }, Claims(), _context));
+
+        Assert.Equal(new[] { "division cannot contain '#'.", "team_name cannot contain '#'." }, error.Errors);
+    }
+
+    [Theory]
+    [InlineData("Home #1", "Away 2", "home_team")]
+    [InlineData("Home 1", "Away #2", "away_team")]
+    public async Task RequestRejectsTheSortKeySeparatorInFixtureTeamNames(string home, string away, string field)
+    {
+        var lambda = new SetAvailabilityRequestsLambda(_observer, _table);
+        var fixture = new UniqueFixture(home, away, Fixture.MatchDate);
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => lambda.HandleAsync(Team,
+            [new(new(fixture, SavedKickoff, null), true)], Claims(), _context));
+
+        Assert.Contains(field, Assert.Single(error.Errors));
+    }
+
+    [Fact]
+    public async Task FirstRequestAcceptsTheMaximumTeamAndFixtureKeyLengths()
     {
         var team = new LeagueSeasonDivisionTeam("L", "S", "D", new string('A', 2048 - "TEAM#L#S#D#".Length));
         var fixture = new UniqueFixture("A", new string('B', 1024 - "FIXTURE#A##20261007".Length), Fixture.MatchDate);
@@ -648,9 +672,31 @@ public class MatchPlanningLambdaTests
         Assert.Empty(_observer.SecurityErrors);
     }
 
+    [Fact]
+    public async Task EmptyLineupRequiresAVersionAndUsesATargetedUpdate()
+    {
+        _table.Lineup = (team, fixture, names, expected) =>
+        {
+            Assert.Equal(Team, team);
+            Assert.Equal(Fixture, fixture);
+            Assert.Empty(names);
+            Assert.Equal((SavedKickoff, CurrentVersion), expected);
+            return (CurrentVersion + 1, null);
+        };
+        var lambda = new SetMatchLineupLambda(_observer, _table);
+        var command = new MatchLineupCommand(new(Fixture, SavedKickoff, null), []);
+        var invalid = await Assert.ThrowsAsync<ValidationException>(() => lambda.HandleAsync(Team, command, Claims(), _context));
+        Assert.Equal("expected_version is required to remove a lineup.", Assert.Single(invalid.Errors));
+
+        var result = await lambda.HandleAsync(Team, command with
+        {
+            Write = command.Write with { ExpectedVersion = CurrentVersion }
+        }, Claims(), _context);
+        Assert.Equal(new MatchPlanningResult.Saved(Fixture, new(SavedKickoff, CurrentVersion + 1)), result);
+    }
+
     public static TheoryData<string[]> InvalidLineupNames => new()
     {
-        Array.Empty<string>(),
         new[] { "A", "B", "C", "D" },
         new[] { "A", " " },
         new[] { "A", "A" }

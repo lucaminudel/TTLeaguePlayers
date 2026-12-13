@@ -8,13 +8,13 @@ namespace TTLeaguePlayersApp.BackEnd.MatchPlanning.DataStore.Tests;
 
 public sealed class MatchPlanningDataTableTests : IAsyncLifetime
 {
-    private readonly LeagueSeasonDivisionTeam _team = new("League #é", $"test-{Guid.NewGuid():N}", "Division%1", "Team #1");
+    private readonly LeagueSeasonDivisionTeam _team = new("League é", $"test-{Guid.NewGuid():N}", "Division 4", "Team%20 1");
     private readonly MatchPlanningDataTable _table;
     private readonly AmazonDynamoDBClient _client;
     private readonly string _tableName;
     private readonly Uri _localUrl;
     private readonly List<LeagueSeasonDivisionTeam> _scopes = new();
-    private static readonly UniqueFixture Address = new("Home #1", "Away%2", new DateOnly(2026, 10, 7));
+    private static readonly UniqueFixture Address = new("Home É 1", "Away%20 2", new DateOnly(2026, 10, 7));
     private static readonly MatchPlan Empty = new(Address, 0, false, new Dictionary<string, bool>(), null, null);
     private static readonly MatchPlan Full = new(
         Address, 0, false,
@@ -50,8 +50,8 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
             Key = Key(_team, Address),
             ConsistentRead = true
         })).Item;
-        Assert.Equal($"TEAM#League%20%23%C3%A9#{_team.Season}#Division%251#Team%20%231", item["PK"].S);
-        Assert.Equal("FIXTURE#Home%20%231#Away%252#20261007", item["SK"].S);
+        Assert.Equal($"TEAM#League é#{_team.Season}#Division 4#Team%20 1", item["PK"].S);
+        Assert.Equal("FIXTURE#Home É 1#Away%20 2#20261007", item["SK"].S);
         Assert.Equal(new[] { "PK", "SK", "lineup", "match_date_time", "replies", "request", "version" }.OrderBy(x => x), item.Keys.OrderBy(x => x));
         Assert.Equal("123", item["match_date_time"].N);
         Assert.Equal("1", item["version"].N);
@@ -152,6 +152,14 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
         var lineup = await _table.UpdateLineupAsync(_team, Address, playerNames, (100, 3));
         Assert.Equal((4L, null), lineup);
         AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 4), state with { MatchLineup = playerNames });
+
+        var staleRemoval = await _table.UpdateLineupAsync(_team, Address, [], (100, 3));
+        Assert.Null(staleRemoval.SavedVersion);
+        AssertFixture(staleRemoval.CurrentFixture!, Address, (100, 4), state with { MatchLineup = playerNames });
+
+        var removal = await _table.UpdateLineupAsync(_team, Address, [], (100, 4));
+        Assert.Equal((5L, null), removal);
+        AssertFixture(Assert.Single(await _table.ListAsync(_team)), Address, (100, 5), state with { MatchLineup = null });
     }
 
     [Fact]
@@ -333,11 +341,11 @@ public sealed class MatchPlanningDataTableTests : IAsyncLifetime
         Assert.Equal(state.MatchLineup, fixture.MatchLineup);
     }
 
-    private static string Partition(LeagueSeasonDivisionTeam team) => $"TEAM#{Uri.EscapeDataString(team.League)}#{Uri.EscapeDataString(team.Season)}#{Uri.EscapeDataString(team.Division)}#{Uri.EscapeDataString(team.TeamName)}";
+    private static string Partition(LeagueSeasonDivisionTeam team) => $"TEAM#{team.League}#{team.Season}#{team.Division}#{team.TeamName}";
     private static Dictionary<string, AttributeValue> Key(LeagueSeasonDivisionTeam team, UniqueFixture address) => new()
     {
         ["PK"] = new AttributeValue { S = Partition(team) },
-        ["SK"] = new AttributeValue { S = $"FIXTURE#{Uri.EscapeDataString(address.HomeTeam)}#{Uri.EscapeDataString(address.AwayTeam)}#{address.MatchDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}" }
+        ["SK"] = new AttributeValue { S = $"FIXTURE#{address.HomeTeam}#{address.AwayTeam}#{address.MatchDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}" }
     };
     private QueryRequest Query(LeagueSeasonDivisionTeam team) => new()
     {
