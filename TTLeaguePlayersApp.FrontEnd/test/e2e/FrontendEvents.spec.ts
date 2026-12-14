@@ -11,7 +11,10 @@ if (stagingUrl && new URL(stagingUrl).origin !== 'https://staging.ttleagueplayer
 }
 const staging = stagingUrl !== undefined;
 const environment = staging ? 'staging' : process.env.PORT === '4173' ? 'test' : 'dev';
-const config = JSON.parse(readFileSync(new URL(`../../../config/${environment}.env.json`, import.meta.url), 'utf8')) as { ApiGateWay: { ApiBaseUrl: string } };
+const config = JSON.parse(readFileSync(new URL(`../../../config/${environment}.env.json`, import.meta.url), 'utf8')) as {
+    ApiGateWay: { ApiBaseUrl: string };
+    FrontEnd: { WebsiteBaseUrl: string };
+};
 const endpoint = `${config.ApiGateWay.ApiBaseUrl}/frontend-events`;
 const group = process.env.FRONTEND_EVENTS_LOG_GROUP ?? '/aws/lambda/ttleague-players-staging-ApiGatewayFunction-F81bzCOsgPQO';
 
@@ -27,19 +30,51 @@ function diagnostic(type: string, marker: string, body = '<raw>response</raw>') 
 }
 
 test.describe('Frontend events endpoint', () => {
-    test('real route supports CORS, valid diagnostics and validation', async ({ page, request }) => {
-        test.skip(staging, 'Staging requires authentication and is covered below');
-        const preflight = await request.fetch(endpoint, { method: 'OPTIONS', headers: { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'POST' } });
+    test('real route allows diagnostic POST preflight without authentication', async ({ request }) => {
+        const origin = new URL(config.FrontEnd.WebsiteBaseUrl).origin;
+        const preflight = await request.fetch(endpoint, {
+            method: 'OPTIONS',
+            headers: {
+                Origin: origin,
+                'Access-Control-Request-Method': 'POST',
+                'Access-Control-Request-Headers': 'authorization, content-type',
+            },
+        });
         expect(preflight.status()).toBe(200);
-        expect(preflight.headers()['access-control-allow-methods']).toContain('POST');
-        await page.goto('/');
-        const results = await page.evaluate(async ({ url, error, warning }) => {
-            const post = (body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const headers = preflight.headers();
+        expect([origin, '*']).toContain(headers['access-control-allow-origin']);
+        expect(headers['access-control-allow-methods']).toContain('POST');
+        expect((headers['access-control-allow-headers'] || '').toLowerCase().split(',').map(header => header.trim()))
+            .toEqual(expect.arrayContaining(['authorization', 'content-type']));
+    });
+
+    test('real route accepts valid diagnostics and rejects invalid diagnostics', async ({ page }) => {
+        test.skip(staging && process.env.EXECUTE_LIVE_COGNITO_TESTS !== 'true', 'Skipping Cognito integration test');
+        if (staging) {
+            await new User(page).navigateToLoginAndSuccesfullyLogin('test_already_registered@user.test', 'aA1!56789012');
+        } else {
+            await page.goto('/');
+        }
+
+        const results = await page.evaluate(async ({ url, error, warning, requiresAuthentication }) => {
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (requiresAuthentication) {
+                const key = Object.keys(localStorage).find(key => key.endsWith('.idToken'));
+                const token = key ? localStorage.getItem(key) : null;
+                if (!token) throw new Error('Authenticated staging session has no ID token');
+                headers.Authorization = `Bearer ${token}`;
+            }
+            const post = (body: unknown) => fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
             const first = await post(error);
             const second = await post(warning);
             const invalid = await post({ ...error, client_api_type: "" });
             return { first: first.status, firstBody: await first.text(), second: second.status, invalid: invalid.status };
-        }, { url: endpoint, error: diagnostic('FRONTEND_API_CALL_ERROR', 'local-error'), warning: diagnostic('FRONTEND_API_CALL_IRREGULAR', 'local-warning', 'x'.repeat(80 * 1024)) });
+        }, {
+            url: endpoint,
+            error: diagnostic('FRONTEND_API_CALL_ERROR', `${environment}-error`),
+            warning: diagnostic('FRONTEND_API_CALL_IRREGULAR', `${environment}-warning`, 'x'.repeat(80 * 1024)),
+            requiresAuthentication: staging,
+        });
         expect(results.first).toBe(204);
         expect(results.firstBody).toBe('');
         expect(results.second).toBe(204);
