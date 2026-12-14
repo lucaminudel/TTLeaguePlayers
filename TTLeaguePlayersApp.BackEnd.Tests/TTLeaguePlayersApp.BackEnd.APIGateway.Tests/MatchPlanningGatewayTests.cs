@@ -3,6 +3,7 @@ using System.Text.Json;
 using Amazon.DynamoDBv2;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.TestUtilities;
+using TTLeaguePlayersApp.BackEnd.MatchPlanning;
 using TTLeaguePlayersApp.BackEnd.MatchPlanning.DataStore;
 using Xunit;
 

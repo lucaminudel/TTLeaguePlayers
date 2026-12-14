@@ -1,4 +1,4 @@
-namespace TTLeaguePlayersApp.BackEnd.MatchPlanning.DataStore;
+namespace TTLeaguePlayersApp.BackEnd.MatchPlanning;
 
 public sealed record LeagueSeasonDivisionTeam(
     string League, 

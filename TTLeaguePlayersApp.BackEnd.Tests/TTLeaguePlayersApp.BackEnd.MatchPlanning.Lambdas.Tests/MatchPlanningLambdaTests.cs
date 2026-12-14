@@ -2,6 +2,7 @@ using System.Text.Json;
 using Amazon.DynamoDBv2;
 using Amazon.Lambda.TestUtilities;
 using TTLeaguePlayersApp.BackEnd.Cognito;
+using TTLeaguePlayersApp.BackEnd.MatchPlanning;
 using TTLeaguePlayersApp.BackEnd.MatchPlanning.DataStore;
 using TTLeaguePlayersApp.BackEnd.MatchPlanning.Lambdas;
 using Xunit;

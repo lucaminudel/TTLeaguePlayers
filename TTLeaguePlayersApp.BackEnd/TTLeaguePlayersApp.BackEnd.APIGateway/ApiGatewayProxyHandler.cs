@@ -24,6 +24,7 @@ using TTLeaguePlayersApp.BackEnd.Invites.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Invites.DataStore;
 using TTLeaguePlayersApp.BackEnd.Kudos.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Kudos.DataStore;
+using TTLeaguePlayersApp.BackEnd.MatchPlanning;
 using TTLeaguePlayersApp.BackEnd.MatchPlanning.DataStore;
 using TTLeaguePlayersApp.BackEnd.MatchPlanning.Lambdas;
 using TTLeaguePlayersApp.BackEnd.Strategy;

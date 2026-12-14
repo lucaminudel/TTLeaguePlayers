@@ -2,7 +2,6 @@ using System.Text.Json;
 using Amazon.Lambda.Core;
 using TTLeaguePlayersApp.BackEnd.Cognito;
 using TTLeaguePlayersApp.BackEnd.Invites.DataStore;
-using TTLeaguePlayersApp.BackEnd.MatchPlanning.DataStore;
 
 namespace TTLeaguePlayersApp.BackEnd.MatchPlanning.Lambdas;
 

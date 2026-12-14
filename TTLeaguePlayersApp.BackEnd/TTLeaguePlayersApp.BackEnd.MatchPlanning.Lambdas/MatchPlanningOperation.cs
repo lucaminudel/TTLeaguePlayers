@@ -1,6 +1,5 @@
 using System.Globalization;
 using Amazon.Lambda.Core;
-using TTLeaguePlayersApp.BackEnd.MatchPlanning.DataStore;
 
 namespace TTLeaguePlayersApp.BackEnd.MatchPlanning.Lambdas;
 
