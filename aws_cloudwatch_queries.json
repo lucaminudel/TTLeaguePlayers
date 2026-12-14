@@ -125,6 +125,14 @@
             "queryString": "SOURCE logGroups(namePrefix: [], class: \"STANDARD\") START=-1mo END=0s |\nfields @timestamp, event_name, parameters.RequestPath , @message \n| filter event_category = \"BUSINESS_EVENT\" and event_name = \"GET ALL CLUBS WITH TOURNAMENTS\" \n| sort @timestamp desc \n| limit 10000",
             "lastModified": 1795619754832,
             "logGroupNames": []
+        },
+        {
+            "queryLanguage": "CWLI",
+            "queryDefinitionId": "2aa3bbbb-94c2-481e-a5d2-0daa85edb539",
+            "name": "Business/Business event MATCH PLAN",
+            "queryString": "SOURCE \"\" START=-4w END=0s |\nfields @timestamp, event_name, parameters.RequestPath, @message\n| filter event_category = \"BUSINESS_EVENT\" and (event_name = \"LIST MATCH PLAN\" or event_name = \"SET AVAILABILITY REQUESTS\" or event_name = \"SUBMIT AVAILABILITY REPLIES\" or event_name = \"SET MATCH LINEUP\" or event_name = \"UPDATE MATCH KICKOFF\" or event_name = \"DELETE MATCH PLAN\")\n| sort @timestamp desc\n| limit 10000",
+            "lastModified": 1797268051018,
+            "logGroupNames": []
         }
     ]
 }
