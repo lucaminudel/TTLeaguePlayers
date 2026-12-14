@@ -75,7 +75,7 @@ Resources:
           - ALLOW_REFRESH_TOKEN_AUTH
           - ALLOW_ADMIN_USER_PASSWORD_AUTH
       PreventUserExistenceErrors: ENABLED
-      RefreshTokenValidity: !If [IsProdOrStaging, 2, 30]
+      RefreshTokenValidity: 30
       AccessTokenValidity: !If [IsProdOrStaging, 120, 1440]
       IdTokenValidity: !If [IsProdOrStaging, 120, 1440]
       TokenValidityUnits:
