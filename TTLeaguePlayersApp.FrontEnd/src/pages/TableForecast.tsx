@@ -28,16 +28,16 @@ function ForecastTable({ data }: { data: StrategyResponse }) {
     );
     const display = (value: number | null) => value === null ? '–' : String(Math.round(value));
     const cells = (team: StrategyTeam) => [
-        ['group', team.recentStrengthGroup], ['wins', team.recentWinsPercentage],
-        ['strength', team.recentStrength], ['forecast', team.finalPointsForecast],
+        ['group', team.recentStrengthGroup], ['strength', team.recentStrength],
+        ['wins', team.recentWinsPercentage], ['forecast', team.finalPointsForecast],
     ] as const;
 
     return <>
         <p className="forecast-subtitle">{division.name}</p>
         <div className="forecast-table">
             <table aria-label="Forecast tournament table">
-                <colgroup><col className="forecast-position" /><col className="forecast-team" /><col className="forecast-sg" /><col className="forecast-rw" /><col className="forecast-rs" /><col className="forecast-fpf" /></colgroup>
-                <thead><tr>{['#', 'Team', 'SG', 'RW%', 'RS', 'FPF'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+                <colgroup><col className="forecast-position" /><col className="forecast-team" /><col className="forecast-sg" /><col className="forecast-rs" /><col className="forecast-rw" /><col className="forecast-fpf" /></colgroup>
+                <thead><tr>{['#', 'Team', 'SG', 'RS', 'RW%', 'FPF'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
                 <tbody>{teams.map(([name, team], index) => <tr key={name}>
                     <td>{index + 1}</td><td>{name}</td>
                     {cells(team).map(([column, value]) => <td key={column}>{display(value)}</td>)}
@@ -46,16 +46,14 @@ function ForecastTable({ data }: { data: StrategyResponse }) {
             {teams.length === 0 && <p className="forecast-empty">No forecast data available.</p>}
         </div>
         <StrategyInfo>
-            <p><strong>SG</strong> Strength group (higher number means stronger)</p>
-            <p><strong>RW%</strong> Recent wins percentage</p>
-            <p><strong>RS</strong> Recent strength (0–100)</p>
-            <p><strong>FPF</strong> Final points forecast</p>
-            <p><strong>Strength:</strong> Player strength blends historical ranking with this season’s results.
-                Team strength blends the weighted player baseline with recent team results. Results carry more
-                weight as more matches are played within the lookback. Strength is expressed from 0 to 100,
-                and a higher strength group means a stronger team.</p>
-            <p><strong>Recent:</strong> The team lookback is the number of teams minus one.
-                The player lookback is half the team lookback, rounded down.</p>
+            <p><strong>SG</strong> SG = Strength group, higher number means stronger. Teams are organised in groups of similar strength.</p>
+            <p><strong>RS</strong> RS = Recent Strength (0–100), after serveral matches tends to the Win percentage.</p>
+            <p><strong>RW%</strong> RW% = Recent Wins percentage.</p>
+            <p><strong>FPF</strong> FPF = Final points forecast. Total points expected at the end of the season.</p>
+            <p><strong>Strength:</strong> Strength is expressed from 0 to 100,
+            and a higher strength value means a stronger team. Team strength blends the weighted player strength with recent team results. 
+            Results carry more weight as more matches are played within the lookback window.</p>
+            <p><strong>Recent:</strong>  The team matches lookback window is calculated as the number of teams minus one.</p>
         </StrategyInfo>
     </>;
 }

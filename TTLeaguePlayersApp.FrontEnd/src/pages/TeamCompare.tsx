@@ -189,16 +189,17 @@ function Comparison({ response, selection }: { response: StrategyResponse; selec
                 </section>
             </div>
             <StrategyInfo>
-                <p><strong>Strength:</strong> Player strength blends historical ranking with this season’s results.
-                    Team strength blends the weighted player baseline with recent team results. Results carry more
-                    weight as more matches are played within the lookback. Strength is expressed from 0 to 100,
-                    and a higher strength group means a stronger team.</p>
-                <p><strong>Recent:</strong> The team lookback is the number of teams minus one.
-                    The player lookback is half the team lookback, rounded down.</p>
-                <p><strong>Weighted average:</strong> Players who played more recent sets have more weight.
-                    Players without recent sets have no weight. The orange inner ring shows this value.</p>
-                <p><strong>CV:</strong> The coefficient of variation describes how much player strengths vary relative
-                    to the average. The description indicates how representative the average is.</p>
+                <p><strong>Strength:</strong> Strength is expressed from 0 to 100,
+                    and a higher strength value means a stronger team. Player strength blends historical ranking with this season’s results.
+                    Team strength blends the weighted player strength with recent team results. Results carry more
+                    weight as more matches are played within the lookback window.</p>
+                <p><strong>Recent strength:</strong> The team matches lookback window is calculated as the number of teams minus one.
+                    The player lookback window is calculated as half the team lookback, rounded down.</p>
+                <p><strong>Weighted strength:</strong> Players who played more recent sets have more weight in the average.
+                    Players without recent sets have no weight. The orange inner ring shows the weighted strength average.</p>
+                <p><strong>CV:</strong> The Coefficient of Variation describes how much player strengths vary relative
+                    to the calculated average. Therefore the CV indicates how representative the average is, the comment below the 
+                    numercal value provide the interpretation for that number.</p>
             </StrategyInfo>
         </>
     );
