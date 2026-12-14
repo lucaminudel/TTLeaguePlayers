@@ -152,13 +152,14 @@ describe('MainMenu', () => {
         {
             role: 'a player',
             flags: { isAuthenticated: true, isPlayerOrCaptain: true },
-            visibleRoleLinks: ['main-menu-nav-matches-and-kudos', 'main-menu-nav-kudos-standings'],
+            visibleRoleLinks: ['main-menu-nav-matches-and-kudos', 'main-menu-nav-match-planning', 'main-menu-nav-kudos-standings'],
         },
         {
             role: 'a captain',
             flags: { isAuthenticated: true, isPlayerOrCaptain: true, isCaptain: true },
             visibleRoleLinks: [
                 'main-menu-nav-matches-and-kudos',
+                'main-menu-nav-match-planning',
                 'main-menu-nav-kudos-standings',
                 CAPTAIN_ITEM,
             ],
@@ -178,6 +179,7 @@ describe('MainMenu', () => {
             flags: { isAuthenticated: true, isPlayerOrCaptain: true, isCaptain: true, isClubManager: true },
             visibleRoleLinks: [
                 'main-menu-nav-matches-and-kudos',
+                'main-menu-nav-match-planning',
                 'main-menu-nav-kudos-standings',
                 CAPTAIN_ITEM,
                 'main-menu-nav-my-club-teams',
@@ -203,6 +205,7 @@ describe('MainMenu', () => {
 
         for (const testId of [
             'main-menu-nav-matches-and-kudos',
+            'main-menu-nav-match-planning',
             'main-menu-nav-kudos-standings',
             CAPTAIN_ITEM,
             'main-menu-nav-my-club-teams',
@@ -223,6 +226,11 @@ describe('MainMenu', () => {
 
         expect(screen.getByTestId('main-menu-nav-matches-and-kudos')).toHaveAttribute('href', '/kudos');
         expect(screen.getByTestId('main-menu-nav-matches-and-kudos')).toHaveTextContent(/^Matches$/);
+        const links = screen.getAllByRole('link');
+        const matches = screen.getByRole('link', { name: 'Matches' });
+        const planning = screen.getByRole('link', { name: 'Match Planning' });
+        expect(links[links.indexOf(matches) + 1]).toBe(planning);
+        expect(planning).toHaveAttribute('href', '/match-planning');
         expect(screen.getByTestId('main-menu-nav-kudos-standings')).toHaveAttribute('href', '/kudos-standings');
         expect(screen.getByTestId('main-menu-nav-home')).toHaveAttribute('href', '/');
         expect(screen.queryByTestId('main-menu-nav-my-club-teams')).toBeNull();
@@ -234,7 +242,7 @@ describe('MainMenu', () => {
 
         renderAndOpenMenu();
 
-        for (const testId of ['main-menu-nav-matches-and-kudos', 'main-menu-nav-kudos-standings']) {
+        for (const testId of ['main-menu-nav-matches-and-kudos', 'main-menu-nav-match-planning', 'main-menu-nav-kudos-standings']) {
             expect(screen.getByTestId(testId)).toHaveClass('text-main-text');
             expect(screen.getByTestId(testId)).not.toHaveClass('text-club-manager-accent');
         }

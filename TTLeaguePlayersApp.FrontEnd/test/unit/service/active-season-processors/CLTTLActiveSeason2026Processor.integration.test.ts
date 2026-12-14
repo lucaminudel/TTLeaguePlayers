@@ -62,6 +62,14 @@ describe('CLTTLActiveSeason2026Processor Integration', () => {
         expect(fetch).toHaveBeenCalledWith('http://fixtures/div1-calendar');
     });
 
+    it('distinguishes an empty successful schedule from a failed read', async () => {
+        vi.mocked(fetch).mockResolvedValueOnce({ ok: true, text: () => Promise.resolve('BEGIN:VCALENDAR\nEND:VCALENDAR') } as Response)
+            .mockResolvedValue({ ok: false, status: 404 } as Response);
+
+        await expect(processor.getTeamFixtures()).resolves.toEqual([]);
+        await expect(processor.getTeamFixtures()).rejects.toThrow('The page or website is not available after 3 attempts');
+    });
+
     it('should successfully get team players', async () => {
         const mockTeamCheckerHtml = '<select id="teamSelect"><option value="">-- Select Team --</option><option value="73142">Morpeth 10</option></select>';
         const mockTeamPlayersApiResponse = JSON.stringify({

@@ -10,6 +10,7 @@ import { getCachedPlayerKudos, getCachedTeamKudos, getCachedKudosStandings } fro
 import { ErrorMessage } from '../components/common/ErrorMessage';
 import { shortFormatFixtureDate } from '../utils/DateUtils';
 import { InfoModal } from '../components/common/InfoModal';
+import { StandingsTeamButton } from '../components/ui/StandingsTeamButton';
 import { useInfoModalSequence } from '../hooks/useInfoModalSequence';
 import {
     STANDINGS_INFO_MODAL_GUID,
@@ -364,9 +365,11 @@ export const KudosStandings: React.FC = () => {
                     <PageContainer title="Kudos Standings">
                         <div className="space-y-4">
                             {activeSeasons.map((season) => (
-                                <button
+                                <StandingsTeamButton
                                     key={`${season.league}-${season.season}-${season.team_name}`}
-                                    className="w-full bg-primary border border-gray-600 rounded-lg relative flex justify-center items-center hover:bg-gray-700 transition"
+                                    teamName={season.team_name}
+                                    league={season.league}
+                                    season={season.season}
                                     onClick={() => {
                                         setState({
                                             league: season.league,
@@ -376,12 +379,7 @@ export const KudosStandings: React.FC = () => {
                                             person_name: season.person_name,
                                         });
                                     }}
-                                >
-                                    <div className="text-center">
-                                        <h3 className="text-lg font-bold text-main-text">{season.team_name}</h3>
-                                        <p className="text-sm text-secondary-text">{season.league} - {season.season}</p>
-                                    </div>
-                                </button>
+                                />
                             ))}
                         </div>
                     </PageContainer>
@@ -398,20 +396,15 @@ export const KudosStandings: React.FC = () => {
                 <PageContainer title="Kudos Standings">
                     <div className="flex flex-col h-full">
                         {/* Header Info */}
-                        <div
-                            className={`bg-primary border border-gray-600 rounded-lg mb-4 relative flex justify-center items-center ${activeSeasons.length > 1 ? 'cursor-pointer' : ''}`}
-                            onClick={() => { if (activeSeasons.length > 1) setState(null); }}
-                            data-testid="active-season-header"
-                        >
-                            <div className="text-center">
+                        <div className="mb-4">
+                            {activeSeasons.length > 1 ? <StandingsTeamButton teamName={state.team_name} league={state.league}
+                                season={state.season} selected onClick={() => { setState(null); }} /> : <div
+                                className="bg-primary border border-gray-600 rounded-lg text-center"
+                                data-testid="active-season-header"
+                            >
                                 <h3 className="text-lg font-bold text-main-text">{state.team_name}</h3>
                                 <p className="text-sm text-secondary-text">{state.league} - {state.season}</p>
-                            </div>
-                            {activeSeasons.length > 1 && (
-                                <div className="absolute right-4 text-2xl text-secondary-text">
-                                    ▶
-                                </div>
-                            )}
+                            </div>}
                         </div>
 
                         {/* Tabs */}

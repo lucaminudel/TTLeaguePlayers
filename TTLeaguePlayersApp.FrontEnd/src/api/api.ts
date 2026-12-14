@@ -33,9 +33,12 @@ export class GeneralApiError extends Error {
  * Get authorization headers for API calls
  */
 let getAuthToken: (() => Promise<string | null>) | null = null;
+let getAuthSessionVersion: (() => number | null) | undefined;
 
-export function setAuthTokenProvider(provider: () => Promise<string | null>) {
+// A null session version means the tab's signed-in account no longer matches browser storage.
+export function setAuthTokenProvider(provider: () => Promise<string | null>, sessionVersion?: () => number | null) {
     getAuthToken = provider;
+    getAuthSessionVersion = sessionVersion;
 }
 
 // --- Telemetry & Observability ---
@@ -116,22 +119,31 @@ export async function apiFetch<T>(
     options: RequestInit = {},
     timeoutMs: number = DEFAULT_TIMEOUT_MS,
     maxRetries: number = DEFAULT_MAX_RETRIES,
-    policy?: 'strategy'
+    policy?: 'strategy' | 'planning-write'
 ): Promise<T> {
     const url = `${baseUrl}${endpoint}`;
     const method = (options.method ?? 'GET').toUpperCase();
 
     const strategy = policy === 'strategy' ? { started: Date.now(), refreshedAuthentication: false, lastError: undefined as GeneralApiError | undefined } : undefined;
+    const planningWrite = policy === 'planning-write';
     if (strategy) maxRetries = 2;
+    if (planningWrite) maxRetries = 1;
     let attempt = 0;
     let lastStatus: number | undefined = undefined;
     const requestStartTime = Date.now();
-
+    const readSessionVersion = getAuthSessionVersion;
+    const sessionVersion = readSessionVersion?.();
+    const assertSameSession = () => {
+        if (sessionVersion === null || getAuthSessionVersion !== readSessionVersion || readSessionVersion?.() !== sessionVersion) {
+            throw abortError();
+        }
+    };
 
     while (attempt <= maxRetries) {
+        assertSameSession();
         if (strategy) {
             try {
-                const result = await strategyAttempt(baseUrl, endpoint, options, strategy, attempt);
+                const result = await strategyAttempt(baseUrl, endpoint, options, strategy, attempt, assertSameSession);
                 if (result.done) return result.value as T;
                 attempt++;
                 continue;
@@ -147,6 +159,8 @@ export async function apiFetch<T>(
         }
         const controller = new AbortController();
         const timeoutId = setTimeout(() => { controller.abort(); }, timeoutMs);
+        const withinTimeout = <R,>(operation: Promise<R>) =>
+            planningWrite ? bounded(operation, controller.signal) : operation;
 
         try {
             const optionsHeaders = options.headers as Record<string, string> | undefined;
@@ -157,38 +171,41 @@ export async function apiFetch<T>(
             // }
 
             if (getAuthToken) {
-                const token = await getAuthToken();
+                const token = await withinTimeout(getAuthToken());
                 if (token) {
                     headers.Authorization = `Bearer ${token}`;
                 }
             }
 
-            const response = await fetch(url, {
+            assertSameSession();
+            const response = await withinTimeout(fetch(url, {
                 ...options,
                 headers,
                 signal: controller.signal,
-            });
+            }));
 
-            clearTimeout(timeoutId);
+            if (!planningWrite) clearTimeout(timeoutId);
             const durationMs = Date.now() - requestStartTime;
             lastStatus = response.status;
 
             if (!response.ok) {
                 // Handle 401 by refreshing token and retrying once
                 if (response.status === 401 && attempt === 0 && getAuthToken) {
+                    assertSameSession();
                     telemetry.log({
                         endpoint, method, status: 401, durationMs: Date.now() - requestStartTime,
                         attempt, isRetry: true, error: 'Token expired, refreshing'
                     });
                     
-                    await getAuthToken(); // Triggers token refresh
+                    if (!planningWrite) await getAuthToken();
                     attempt++;
                     continue;
                 }
 
                 const retryAfterMs = getRetryAfterMs(response);
 
-                if (RETRYABLE_STATUS_CODES.includes(response.status) && attempt < maxRetries) {
+                if (!planningWrite && RETRYABLE_STATUS_CODES.includes(response.status) && attempt < maxRetries) {
+                    assertSameSession();
                     const delay = retryAfterMs ?? getJitteredDelay(attempt);
 
                     telemetry.log({
@@ -201,7 +218,7 @@ export async function apiFetch<T>(
                     continue;
                 }
 
-                const errorText = await response.text();
+                const errorText = await withinTimeout(response.text());
                 const responseStatus = response.status;
                 let errorMessage = `Failed to fetch ${endpoint}: ${String(responseStatus)} ${response.statusText}`;
                 let errorsArray: string[] | undefined = undefined;
@@ -218,7 +235,10 @@ export async function apiFetch<T>(
                 throw new GeneralApiError(errorMessage, response.status, errorText, errorsArray);
             }
 
-            const text = await response.text();
+            if (planningWrite && response.status !== (method === 'DELETE' ? 204 : 200)) {
+                throw new GeneralApiError('Unexpected match planning response', response.status);
+            }
+            const text = await withinTimeout(response.text());
             let data: T;
             if (text) {
                 try {
@@ -235,6 +255,7 @@ export async function apiFetch<T>(
 
         } catch (error) {
             clearTimeout(timeoutId);
+            assertSameSession();
             const durationMs = Date.now() - requestStartTime;
 
             if (error instanceof GeneralApiError) {
@@ -244,7 +265,7 @@ export async function apiFetch<T>(
             const isTimeout = error instanceof Error && error.name === 'AbortError';
             const isNetworkError = error instanceof Error && error.name === 'TypeError';
 
-            if ((isTimeout || isNetworkError) && attempt < maxRetries) {
+            if (!planningWrite && (isTimeout || isNetworkError) && attempt < maxRetries) {
                 const delay = getJitteredDelay(attempt);
 
                 telemetry.log({
@@ -260,7 +281,9 @@ export async function apiFetch<T>(
             const errorMessage = isTimeout ? `Request timed out after ${String(timeoutMs)}ms` : `Connection error`;
             telemetry.log({ endpoint, method, durationMs: durationMs, attempt, error: (error as Error).message || errorMessage });
 
-            throw new GeneralApiError(errorMessage, lastStatus, error);
+            throw new GeneralApiError(errorMessage, planningWrite ? undefined : lastStatus, error);
+        } finally {
+            clearTimeout(timeoutId);
         }
     }
 
@@ -286,7 +309,7 @@ function bounded<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
 
 async function strategyAttempt(baseUrl: string, endpoint: string, options: RequestInit,
     state: { started: number; refreshedAuthentication: boolean; lastError: GeneralApiError | undefined },
-    attempt: number): Promise<{ done: true; value: unknown } | { done: false }> {
+    attempt: number, assertSameSession: () => void): Promise<{ done: true; value: unknown } | { done: false }> {
     const caller = options.signal;
     const started = state.started;
     if (caller?.aborted) throw abortError();
@@ -303,6 +326,7 @@ async function strategyAttempt(baseUrl: string, endpoint: string, options: Reque
             const token = await bounded(getAuthToken(), controller.signal);
             if (token) headers.Authorization = `Bearer ${token}`;
         }
+        assertSameSession();
         const response = await bounded(fetch(`${baseUrl}${endpoint}`, { ...options, headers, signal: controller.signal }), controller.signal);
         let body: string;
         try {
@@ -314,6 +338,7 @@ async function strategyAttempt(baseUrl: string, endpoint: string, options: Reque
             throw error;
         }
         if (response.status === 401 && !state.refreshedAuthentication && attempt < 2 && getAuthToken) {
+            assertSameSession();
             await bounded(getAuthToken(), controller.signal);
             state.refreshedAuthentication = true;
             return { done: false };
@@ -333,6 +358,7 @@ async function strategyAttempt(baseUrl: string, endpoint: string, options: Reque
             }
         }
     } catch (error) {
+        assertSameSession();
         if (caller?.aborted) throw abortError();
         if (error instanceof GeneralApiError) throw error;
         if (!(error instanceof TypeError) && !(typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError')) throw error;

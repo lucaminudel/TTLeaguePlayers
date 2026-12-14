@@ -8,6 +8,7 @@ import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { ForgotPassword } from './pages/ForgotPassword';
 import { Kudos } from './pages/Kudos';
+import { MatchPlanning } from './pages/MatchPlanning';
 import { AwardKudos } from './pages/AwardKudos';
 import { KudosStandings } from './pages/KudosStandings';
 import { ClubsAndTournaments } from './pages/ClubsAndTournaments';
@@ -66,6 +67,7 @@ function InitializationGate() {
           </ProtectedRoute>
         }
       />
+      <Route path="/match-planning" element={<ProtectedRoute><MatchPlanning /></ProtectedRoute>} />
       <Route
         path="/award-kudos"
         element={

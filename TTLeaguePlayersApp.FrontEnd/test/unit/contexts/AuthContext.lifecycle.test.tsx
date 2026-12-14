@@ -22,6 +22,7 @@ interface MockAuthenticationCallbacks {
 
 const mocks = vi.hoisted(() => {
   const currentUser = {
+    getUsername: () => 'cognito-account-id',
     getSession: vi.fn<(callback: (error: unknown, session: MockSession | null) => void) => void>(),
     getUserAttributes: vi.fn<(callback: (error: Error | null, attributes: MockAttribute[] | null) => void) => void>(),
     authenticateUser: vi.fn<(details: unknown, callbacks: MockAuthenticationCallbacks) => void>(),
@@ -43,7 +44,7 @@ const mocks = vi.hoisted(() => {
     cognitoUserPool: vi.fn(),
     cognitoUser: vi.fn(),
     cognitoUserAttribute: vi.fn<(attribute: { Name: string; Value: string }) => { Name: string; Value: string }>(),
-    setAuthTokenProvider: vi.fn<(provider: () => Promise<string | null>) => void>()
+    setAuthTokenProvider: vi.fn<(provider: () => Promise<string | null>, sessionVersion?: () => number | null) => void>()
   };
 });
 
@@ -1041,6 +1042,40 @@ describe('AuthProvider ID-token retrieval', () => {
     expect(mocks.currentUser.getSession).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts a refreshed token for the same Cognito account without advancing the session version', async () => {
+    let latestContext: ReturnType<typeof useAuth> | null = null;
+    render(<AuthProvider><Harness onContext={ctx => { latestContext = ctx; }} /></AuthProvider>);
+    await waitFor(() => { expect(latestContext?.isAuthenticated).toBe(true); });
+    const [provider, readSessionVersion] = mocks.setAuthTokenProvider.mock.lastCall ?? [];
+    const version = readSessionVersion?.();
+    expect(version).toBe(0);
+
+    mocks.userPool.getCurrentUser.mockReturnValue({ ...mocks.currentUser });
+    mocks.currentUser.getSession.mockImplementationOnce(callback => {
+      callback(null, { isValid: () => true, getIdToken: () => ({ getJwtToken: () => 'refreshed-token' }) });
+    });
+
+    await expect(provider?.()).resolves.toBe('refreshed-token');
+    expect(readSessionVersion?.()).toBe(version);
+  });
+
+  it('rejects the shared Cognito account after another tab switches accounts', async () => {
+    let latestContext: ReturnType<typeof useAuth> | null = null;
+    render(<AuthProvider><Harness onContext={ctx => { latestContext = ctx; }} /></AuthProvider>);
+    await waitFor(() => { expect(latestContext?.isAuthenticated).toBe(true); });
+    const [provider, readSessionVersion] = mocks.setAuthTokenProvider.mock.lastCall ?? [];
+    expect(readSessionVersion?.()).toBe(0);
+
+    const getReplacementSession = vi.fn();
+    mocks.userPool.getCurrentUser.mockReturnValue({
+      getUsername: () => 'another-cognito-account', getSession: getReplacementSession,
+    });
+
+    expect(readSessionVersion?.()).toBeNull();
+    await expect(provider?.()).resolves.toBeNull();
+    expect(getReplacementSession).not.toHaveBeenCalled();
+  });
+
   it('returns null on session-refresh failure without clearing authenticated profile state', async () => {
     let latestContext: ReturnType<typeof useAuth> | null = null;
     render(
@@ -1125,7 +1160,7 @@ describe('AuthProvider ID-token retrieval', () => {
     expect(mocks.currentUser.getSession).toHaveBeenCalledTimes(1);
   });
 
-  it('does not return a token when session refresh completes after sign-out', async () => {
+  it.each(['sign-out', 'a cross-tab account switch'])('does not return a token when session refresh completes after %s', async change => {
     let latestContext: ReturnType<typeof useAuth> | null = null;
     render(
       <AuthProvider>
@@ -1144,7 +1179,8 @@ describe('AuthProvider ID-token retrieval', () => {
     expect(finishSessionRefresh).not.toBeNull();
 
     act(() => {
-      requireContext(latestContext).signOut();
+      if (change === 'sign-out') requireContext(latestContext).signOut();
+      else mocks.userPool.getCurrentUser.mockReturnValue({ getUsername: () => 'another-cognito-account' });
     });
     act(() => {
       finishSessionRefresh?.(null, {
@@ -1440,6 +1476,8 @@ describe('AuthProvider sign-in', () => {
     await waitFor(() => {
       expect(latestContext?.isLoading).toBe(false);
     });
+    const readSessionVersion = mocks.setAuthTokenProvider.mock.lastCall?.[1];
+    expect(readSessionVersion?.()).toBe(0);
 
     await act(async () => {
       await expect(requireContext(latestContext).signIn('player@example.com', 'password'))
@@ -1471,6 +1509,11 @@ describe('AuthProvider sign-in', () => {
       expect(context.isClubManager).toBe(true);
       expect(context.authError).toBeNull();
     });
+    expect(readSessionVersion?.()).toBe(1);
+    expect(mocks.setAuthTokenProvider.mock.lastCall?.[1]).toBe(readSessionVersion);
+
+    act(() => { requireContext(latestContext).signOut(); });
+    expect(readSessionVersion?.()).toBe(2);
   });
 
   it('authenticates successfully when Cognito returns no optional role attributes', async () => {

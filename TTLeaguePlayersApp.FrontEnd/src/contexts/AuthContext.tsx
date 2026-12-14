@@ -103,6 +103,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [managedClubs, setManagedClubs] = useState<ManagedClub[]>([]);
   const [userAttributesLoadFailed, setUserAttributesLoadFailed] = useState(false);
   const authSessionVersion = useRef(0);
+  const signedInAccount = useRef<string | null>(null);
   
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -171,6 +172,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     } finally {
       authSessionVersion.current += 1;
+      signedInAccount.current = null;
       setIsAuthenticated(false);
       setUsername(null);
       setEmail(null);
@@ -237,6 +239,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           }
 
           // Set all state together to avoid re-renders with incomplete data
+          signedInAccount.current = currentUser.getUsername();
           setIsAuthenticated(true);
           setUsername(extractedUsername);
           setEmail(extractedEmail);
@@ -283,6 +286,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       cognitoUser.authenticateUser(authDetails, {
         onSuccess: (session: CognitoUserSession) => {
+          authSessionVersion.current += 1;
           const idToken = session.getIdToken().getJwtToken();
           const extractedUsername = extractUsernameFromToken(idToken);
           const extractedEmail = extractEmailFromToken(idToken);
@@ -290,6 +294,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
           void fetchCustomAttributes(cognitoUser)
             .then(({ seasons, clubs }) => {
+              signedInAccount.current = cognitoUser.getUsername();
               setIsAuthenticated(true);
               setUsername(extractedUsername);
               setEmail(extractedEmail);
@@ -301,6 +306,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             })
             .catch((error: unknown) => {
               console.error('Failed to load user attributes during sign-in:', error);
+              signedInAccount.current = cognitoUser.getUsername();
               setIsAuthenticated(true);
               setUsername(extractedUsername);
               setEmail(extractedEmail);
@@ -406,6 +412,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     });
   };
 
+  const getAuthSessionVersion = useCallback(() => {
+    const account = signedInAccount.current;
+    if (account !== null && userPool?.getCurrentUser()?.getUsername() !== account) return null;
+    return authSessionVersion.current;
+  }, [userPool]);
+
   const getIdToken = useCallback(async (): Promise<string | null> => {
     if (!userPool || !isAuthenticated) return null;
 
@@ -413,24 +425,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     return new Promise((resolve) => {
       const currentUser = userPool.getCurrentUser();
-      if (!currentUser) {
+      if (!currentUser || currentUser.getUsername() !== signedInAccount.current) {
         resolve(null);
         return;
       }
 
       currentUser.getSession((err: unknown, session: CognitoUserSession | null) => {
-        if (authSessionVersion.current !== sessionVersion || err || !session?.isValid()) {
+        if (getAuthSessionVersion() !== sessionVersion || err || !session?.isValid()) {
           resolve(null);
           return;
         }
         resolve(session.getIdToken().getJwtToken());
       });
     });
-  }, [userPool, isAuthenticated]);
+  }, [userPool, isAuthenticated, getAuthSessionVersion]);
 
   useEffect(() => {
-    setAuthTokenProvider(getIdToken);
-  }, [getIdToken]);
+    setAuthTokenProvider(getIdToken, getAuthSessionVersion);
+  }, [getIdToken, getAuthSessionVersion]);
 
   const clearAuthError = useCallback(() => {
     setAuthError(null);

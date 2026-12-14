@@ -160,6 +160,69 @@ describe('InfoModal', () => {
         expect(onOkTicked).toHaveBeenCalledTimes(1);
     });
 
+    describe('maintenance dialogs', () => {
+        function MaintenanceHarness({ onRemove, onCancel }: { onRemove: () => void; onCancel: () => void }) {
+            const [open, setOpen] = React.useState(false);
+            return <>
+                <button onClick={() => { setOpen(true); }}>Open removal</button>
+                {open && <InfoModal guid={TEST_GUID} title="Remove plan?" body="Deletes the plan"
+                    testId="maintenance" suppressible={false} okLabel="Remove"
+                    onOk={() => { onRemove(); setOpen(false); }}
+                    onCancel={() => { onCancel(); setOpen(false); }} />}
+            </>;
+        }
+
+        it('starts on Cancel, traps focus and restores the opener on Escape without removing', () => {
+            const onRemove = vi.fn();
+            const onCancel = vi.fn();
+            render(<MaintenanceHarness onRemove={onRemove} onCancel={onCancel} />);
+            const opener = screen.getByRole('button', { name: 'Open removal' });
+            opener.focus();
+            fireEvent.click(opener);
+            const cancel = screen.getByRole('button', { name: 'Cancel' });
+            const remove = screen.getByRole('button', { name: 'Remove' });
+            expect(cancel).toHaveFocus();
+            expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+            fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true });
+            expect(remove).toHaveFocus();
+            fireEvent.keyDown(remove, { key: 'Tab' });
+            expect(cancel).toHaveFocus();
+            fireEvent.keyDown(cancel, { key: 'Escape' });
+            expect(onCancel).toHaveBeenCalledTimes(1);
+            expect(onRemove).not.toHaveBeenCalled();
+            expect(opener).toHaveFocus();
+            expect(localStorage.length).toBe(0);
+        });
+
+        it('calls Remove only when confirmed, and Cancel when clicked', () => {
+            const onRemove = vi.fn();
+            const onCancel = vi.fn();
+            render(<MaintenanceHarness onRemove={onRemove} onCancel={onCancel} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Open removal' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+            expect(onCancel).toHaveBeenCalledTimes(1);
+            expect(onRemove).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole('button', { name: 'Open removal' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+            expect(onRemove).toHaveBeenCalledTimes(1);
+            expect(localStorage.length).toBe(0);
+        });
+
+        it('renders a non-suppressible acknowledgement with only OK', () => {
+            const onOk = vi.fn();
+            render(<InfoModal guid={TEST_GUID} title="Updated" body="Time changed" testId="notice"
+                suppressible={false} onOk={onOk} />);
+            expect(screen.getAllByRole('button')).toHaveLength(1);
+            expect(screen.getByRole('button', { name: 'OK' })).toHaveFocus();
+            expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+            fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+            expect(onOk).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+            expect(onOk).toHaveBeenCalledTimes(1);
+            expect(localStorage.length).toBe(0);
+        });
+    });
+
     describe('focus trap', () => {
         // jsdom implements no sequential focus navigation: a dispatched Tab keydown moves no focus
         // by itself. This asserts the component's own trap handler, not browser tab order — real

@@ -40,6 +40,16 @@ export const MainMenu: React.FC = () => {
             visibleToUnauthenticated: false
         },
         {
+            label: 'Match Planning',
+            path: '/match-planning',
+            testId: 'main-menu-nav-match-planning',
+            visibleToAuthenticatedPlayerOrCaptain: true,
+            visibleToAllAuthenticated: false,
+            visibleToAuthenticatedClubManager: false,
+            visibleToAuthenticatedCaptain: false,
+            visibleToUnauthenticated: false
+        },
+        {
             label: 'Kudos Standings',
             path: '/kudos-standings',
             visibleToAuthenticatedPlayerOrCaptain: true,

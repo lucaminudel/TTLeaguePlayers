@@ -5,6 +5,7 @@ type FormContainerProps = React.FormHTMLAttributes<HTMLFormElement>;
 interface PageContainerProps {
     /** The title of the page to be displayed at the top and in the browser tab */
     title: string;
+    showTitle?: boolean;
     /** Primary content of the page */
     children?: React.ReactNode;
     /** Footer content, typically a button, which will be pinned to the bottom */
@@ -21,6 +22,7 @@ const baseContainerClassName = 'flex-1 flex flex-col w-full text-center mt-2 sm:
 
 export const PageContainer: React.FC<PageContainerProps> = ({
     title,
+    showTitle = true,
     children,
     footer,
     formProps
@@ -36,7 +38,7 @@ export const PageContainer: React.FC<PageContainerProps> = ({
         <>
             {/* Top Section: Title & Content */}
             <div>
-                <h2 className="text-3xl sm:text-4xl font-bold mb-3 sm:mb-4">{title}</h2>
+                {showTitle && <h2 className="text-3xl sm:text-4xl font-bold mb-3 sm:mb-4">{title}</h2>}
                 <div className="text-lg sm:text-xl text-secondary-text leading-relaxed px-4">
                     {children}
                 </div>

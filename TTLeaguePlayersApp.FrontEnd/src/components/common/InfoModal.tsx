@@ -8,22 +8,30 @@ interface InfoModalProps {
     body: React.ReactNode;
     testId: string;
     onOk: () => void;
+    okLabel?: string;
+    onCancel?: () => void;
+    cancelLabel?: string;
+    suppressible?: boolean;
 }
 
 /**
  * A generic "please be aware" dialog with a "don't show again" checkbox 
 */
-export const InfoModal: React.FC<InfoModalProps> = ({ guid, title, body, testId, onOk }) => {
+export const InfoModal: React.FC<InfoModalProps> = ({
+    guid, title, body, testId, onOk, okLabel = 'OK', onCancel,
+    cancelLabel = 'Cancel', suppressible = true,
+}) => {
     const { suppress } = useInfoModalSuppression(guid);
     const [dontShowAgain, setDontShowAgain] = useState(false);
     const modalId = useId();
     const dialogRef = useRef<HTMLDivElement>(null);
     const okContainerRef = useRef<HTMLDivElement>(null);
+    const cancelContainerRef = useRef<HTMLDivElement>(null);
     const previouslyFocusedRef = useRef<Element | null>(null);
 
     useEffect(() => {
         previouslyFocusedRef.current = document.activeElement;
-        okContainerRef.current?.querySelector('button')?.focus();
+        (cancelContainerRef.current ?? okContainerRef.current)?.querySelector('button')?.focus();
 
         return () => {
             const opener = previouslyFocusedRef.current;
@@ -47,6 +55,11 @@ export const InfoModal: React.FC<InfoModalProps> = ({ guid, title, body, testId,
     };
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (event.key === 'Escape' && onCancel) {
+            event.preventDefault();
+            onCancel();
+            return;
+        }
         if (event.key !== 'Tab') return;
 
         const focusable = getFocusable();
@@ -69,7 +82,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ guid, title, body, testId,
     };
 
     const handleOk = () => {
-        if (dontShowAgain) suppress();
+        if (suppressible && dontShowAgain) suppress();
         onOk();
     };
 
@@ -93,7 +106,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ guid, title, body, testId,
                     {body}
                 </div>
 
-                <div className="flex items-center justify-center gap-3">
+                {suppressible && <div className="flex items-center justify-center gap-3">
                     <input
                         type="checkbox"
                         id={`${modalId}-dont-show-again`}
@@ -105,15 +118,22 @@ export const InfoModal: React.FC<InfoModalProps> = ({ guid, title, body, testId,
                     <label htmlFor={`${modalId}-dont-show-again`} className="text-sm text-secondary-text">
                         Don&apos;t show this message again
                     </label>
-                </div>
+                </div>}
 
-                <div className="flex justify-center" ref={okContainerRef}>
-                    <Button
-                        onClick={handleOk}
-                        data-testid={`${testId}-ok`}
-                    >
-                        OK
-                    </Button>
+                <div className="flex justify-center gap-3">
+                    {onCancel && <div ref={cancelContainerRef}>
+                        <Button onClick={onCancel} data-testid={`${testId}-cancel`}>
+                            {cancelLabel}
+                        </Button>
+                    </div>}
+                    <div ref={okContainerRef}>
+                        <Button
+                            onClick={handleOk}
+                            data-testid={`${testId}-ok`}
+                        >
+                            {okLabel}
+                        </Button>
+                    </div>
                 </div>
             </div>
         </div>

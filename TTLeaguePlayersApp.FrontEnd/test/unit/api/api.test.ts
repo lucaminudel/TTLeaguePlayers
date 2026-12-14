@@ -73,6 +73,29 @@ describe('apiFetch', () => {
         }
     });
 
+    it('bounds a planning write while reading a success body and never replays it', async () => {
+        vi.useFakeTimers();
+        const response = new Response();
+        vi.spyOn(response, 'text').mockReturnValue(new Promise(() => undefined));
+        const fetchMock = vi.fn().mockResolvedValue(response);
+        vi.stubGlobal('fetch', fetchMock);
+
+        const result = api.apiFetch('https://api.test', '/lineup', { method: 'PUT' }, 100, 5, 'planning-write');
+        await Promise.all([
+            expect(result).rejects.toMatchObject({ status: undefined, response: expect.objectContaining({ name: 'AbortError' }) as unknown }),
+            vi.advanceTimersByTimeAsync(100),
+        ]);
+        expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it('clears the planning timer when a write succeeds', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok()));
+
+        await expect(api.apiFetch('https://api.test', '/lineup', { method: 'PUT' }, 100, 0, 'planning-write')).resolves.toEqual({ value: 1 });
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('turns token-provider failures into a connection error without calling fetch', async () => {
         const providerFailure = new Error('Cognito unavailable');
         api.setAuthTokenProvider(vi.fn().mockRejectedValue(providerFailure));
@@ -135,6 +158,114 @@ describe('apiFetch', () => {
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(provider).toHaveBeenCalledTimes(3);
+    });
+
+    describe.each([undefined, 'planning-write', 'strategy'] as const)('session checks with policy %s', policy => {
+        it('stops a delayed 401 retry after another tab changes the Cognito account', async () => {
+            vi.useFakeTimers();
+            let accountMatches = true;
+            const provider = vi.fn().mockResolvedValue('original-token');
+            let respond!: (response: Response) => void;
+            const fetchMock = vi.fn().mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }))
+                .mockResolvedValueOnce(ok());
+            api.setAuthTokenProvider(provider, () => accountMatches ? 1 : null);
+            vi.stubGlobal('fetch', fetchMock);
+
+            const result = api.apiFetch('https://api.test', '/secure', { method: 'POST' }, 100, 1, policy);
+            await flushRetry();
+            expect(fetchMock).toHaveBeenCalledOnce();
+            accountMatches = false;
+            respond(failed(401));
+
+            await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+            await expect(api.apiFetch('https://api.test', '/secure', {}, 100, 1, policy)).rejects.toMatchObject({ name: 'AbortError' });
+            expect(fetchMock).toHaveBeenCalledOnce();
+            expect(provider).toHaveBeenCalledOnce();
+        });
+
+        it('stops an old request when login changes the session before a delayed 401', async () => {
+            vi.useFakeTimers();
+            let sessionVersion = 0;
+            const readSessionVersion = () => sessionVersion;
+            const replacementToken = vi.fn().mockResolvedValue('replacement-token');
+            let respond!: (response: Response) => void;
+            const fetchMock = vi.fn().mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }))
+                .mockResolvedValueOnce(ok());
+            api.setAuthTokenProvider(vi.fn().mockResolvedValue('original-token'), readSessionVersion);
+            vi.stubGlobal('fetch', fetchMock);
+
+            const result = api.apiFetch('https://api.test', '/secure', { method: 'POST' }, 100, 1, policy);
+            await flushRetry();
+            expect(fetchMock).toHaveBeenCalledOnce();
+
+            sessionVersion++;
+            api.setAuthTokenProvider(replacementToken, readSessionVersion);
+            respond(failed(401));
+
+            await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+            expect(fetchMock).toHaveBeenCalledOnce();
+            expect(replacementToken).not.toHaveBeenCalled();
+            expect(api.telemetry.log).not.toHaveBeenCalled();
+        });
+
+        it('stops a retry when logout happens while its token is being fetched', async () => {
+            vi.useFakeTimers();
+            let sessionVersion = 0;
+            let provideRetryToken!: (token: string | null) => void;
+            const retryToken = new Promise<string | null>(resolve => { provideRetryToken = resolve; });
+            const provider = vi.fn().mockResolvedValue('refreshed-token').mockResolvedValueOnce('expired-token');
+            if (policy !== 'planning-write') provider.mockResolvedValueOnce('refreshed-token');
+            provider.mockReturnValue(retryToken);
+            const fetchMock = vi.fn().mockResolvedValueOnce(failed(401)).mockResolvedValueOnce(ok());
+            api.setAuthTokenProvider(provider, () => sessionVersion);
+            vi.stubGlobal('fetch', fetchMock);
+
+            const result = api.apiFetch('https://api.test', '/secure', { method: 'POST' }, 100, 1, policy);
+            await flushRetry();
+            expect(fetchMock).toHaveBeenCalledOnce();
+            expect(provider).toHaveBeenCalledTimes(policy === 'planning-write' ? 2 : 3);
+
+            sessionVersion++;
+            provideRetryToken(null);
+
+            await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+            expect(fetchMock).toHaveBeenCalledOnce();
+        });
+
+        it('retries a 401 with a refreshed token within the same session', async () => {
+            const provider = vi.fn().mockResolvedValue('refreshed-token').mockResolvedValueOnce('expired-token');
+            const fetchMock = vi.fn().mockResolvedValueOnce(failed(401)).mockResolvedValueOnce(ok());
+            api.setAuthTokenProvider(provider, () => 1);
+            vi.stubGlobal('fetch', fetchMock);
+
+            await expect(api.apiFetch('https://api.test', '/secure', { method: 'POST' }, 100, 1, policy)).resolves.toEqual({ value: 1 });
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect(fetchMock).toHaveBeenNthCalledWith(2, 'https://api.test/secure', expect.objectContaining({
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer refreshed-token' },
+            }));
+        });
+    });
+
+    it.each([undefined, 'strategy'] as const)('stops a scheduled server retry after logout with policy %s', async policy => {
+        vi.useFakeTimers();
+        let sessionVersion = 0;
+        const provider = vi.fn().mockResolvedValue('original-token');
+        const fetchMock = vi.fn().mockResolvedValueOnce(failed(503, 'busy', 'Failure', { 'Retry-After': '1' }))
+            .mockResolvedValueOnce(ok());
+        api.setAuthTokenProvider(provider, () => sessionVersion);
+        vi.stubGlobal('fetch', fetchMock);
+
+        const result = api.apiFetch('https://api.test', '/secure', {}, 100, 1, policy);
+        const stopped = expect(result).rejects.toMatchObject({ name: 'AbortError' });
+        await flushRetry();
+        expect(fetchMock).toHaveBeenCalledOnce();
+
+        sessionVersion++;
+        await flushRetry(1_000);
+
+        await stopped;
+        expect(fetchMock).toHaveBeenCalledOnce();
+        expect(provider).toHaveBeenCalledOnce();
     });
 
     it('parses JSON, maps an empty successful body to an object, and reports malformed JSON exactly', async () => {
