@@ -43,6 +43,7 @@ const matches = [10, 12, 15].map(day => ({
 }));
 const processor = { getTeamPlayers: vi.fn().mockResolvedValue(['Alex', 'Blair', 'Casey']), getTeamFixtures: vi.fn().mockResolvedValue(matches) };
 const scope: PlanningScope = { league: 'CLTTL', season: '2026-27', division: 'Division 1', team_name: 'Team A' };
+const requestAvailabilityPreferenceKey = 'hide_modal_match-planning-request-availability_alex';
 let plans: Map<string, SavedPlan>;
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 function stored(address: FixtureAddress, kickoff: number): SavedPlan {
@@ -87,6 +88,7 @@ describe('Match Planning', () => {
         setupGateway();
     });
     afterEach(() => {
+        localStorage.removeItem(requestAvailabilityPreferenceKey);
         setUnitFixedClockTime(undefined);
         if (originalScrollIntoView) Object.defineProperty(Element.prototype, 'scrollIntoView', originalScrollIntoView);
         else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
@@ -119,6 +121,7 @@ describe('Match Planning', () => {
     it('asks the user to refresh when the automatic save verification fails', async () => {
         renderPage();
         fireEvent.click(await screen.findByRole('button', { name: 'Request availability' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         fireEvent.click(screen.getByRole('button', { name: 'Next match' }));
         mocks.setRequests.mockRejectedValueOnce(new Error('Response lost'));
         mocks.listPlans.mockRejectedValueOnce(new Error('Connection error'));
@@ -209,6 +212,7 @@ describe('Match Planning', () => {
         expect(availability).not.toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Availability' })).toHaveFocus();
         fireEvent.click(screen.getByRole('button', { name: 'Request availability' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         expect(screen.getByRole('heading', { name: 'Request availability' })).toHaveFocus();
         expect(screen.queryByRole('heading', { name: 'Match Planning' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Team A CLTTL - 2026-27' })).not.toBeInTheDocument();
@@ -223,6 +227,37 @@ describe('Match Planning', () => {
         expect(screen.queryByRole('button', { name: 'As Captain' })).not.toBeInTheDocument();
     });
 
+    it('shows the availability guidance until the captain opts out, then remembers the choice on reopen', async () => {
+        const page = renderPage();
+        const request = await screen.findByRole('button', { name: 'Request availability' });
+        expect(screen.queryByRole('dialog', { name: 'Request availability' })).not.toBeInTheDocument();
+        fireEvent.click(request);
+        const dialog = within(screen.getByRole('dialog', { name: 'Request availability' }));
+        expect(dialog.getByText('Invite your teammates (click the related menu item) so that they can reply to your request.')).toBeVisible();
+        expect(dialog.getByText('Let them know via the usual team communication channel.')).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Save request' })).not.toBeInTheDocument();
+        expect(dialog.getByRole('checkbox', { name: "Don't show this message again" })).not.toBeChecked();
+        const ok = dialog.getByRole('button', { name: 'OK' });
+        expect(ok).toHaveFocus();
+        fireEvent.click(ok);
+        expect(screen.queryByRole('dialog', { name: 'Request availability' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Save request' })).toBeVisible();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Request availability' }));
+        const repeated = within(screen.getByRole('dialog', { name: 'Request availability' }));
+        fireEvent.click(repeated.getByRole('checkbox', { name: "Don't show this message again" }));
+        fireEvent.click(repeated.getByRole('button', { name: 'OK' }));
+        expect(screen.getByRole('button', { name: 'Save request' })).toBeVisible();
+        expect(localStorage.getItem(requestAvailabilityPreferenceKey)).toBe('true');
+
+        page.unmount();
+        renderPage();
+        fireEvent.click(await screen.findByRole('button', { name: 'Request availability' }));
+        expect(screen.queryByRole('dialog', { name: 'Request availability' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Save request' })).toBeVisible();
+    });
+
     it('carries requests, replies and an ordered lineup through captain and player views', async () => {
         const writeText = vi.fn().mockRejectedValue(new Error('clipboard unavailable'));
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -230,6 +265,7 @@ describe('Match Planning', () => {
         const request = await screen.findByRole('button', { name: 'Request availability' });
         expect(request).toHaveClass('w-full', 'justify-center');
         fireEvent.click(request);
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         expect(screen.getByRole('heading', { name: 'Request availability' })).toHaveFocus();
         const fixtureChoices = screen.getByRole('group', { name: 'Choose fixtures' });
         expect(within(fixtureChoices).getByText('Thu 10 Dec · 19:00 · Home · Sports Hall')).toBeInTheDocument();
@@ -253,6 +289,7 @@ describe('Match Planning', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
         fireEvent.click(screen.getByRole('button', { name: 'Request availability' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         fireEvent.click(screen.getByRole('button', { name: 'Next match' }));
         fireEvent.click(screen.getByRole('button', { name: 'Save request' }));
         await waitFor(() => { expect(mocks.setRequests).toHaveBeenCalledTimes(2); });
@@ -262,6 +299,7 @@ describe('Match Planning', () => {
         ]));
         await screen.findByRole('button', { name: 'Request availability' });
         fireEvent.click(screen.getByRole('button', { name: 'Request availability' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         fireEvent.click(screen.getByRole('button', { name: 'All' }));
         fireEvent.click(screen.getByRole('button', { name: 'Save request' }));
         await screen.findByRole('button', { name: 'Request availability' });
@@ -388,6 +426,7 @@ describe('Match Planning', () => {
         )));
         renderPage();
         fireEvent.click(await screen.findByRole('button', { name: 'Request availability' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         fireEvent.click(screen.getByRole('checkbox', { name: /Opponent 10/ }));
         fireEvent.click(screen.getByRole('checkbox', { name: /Opponent 12/ }));
         fireEvent.click(screen.getByRole('checkbox', { name: /copy request message/i }));
@@ -416,6 +455,7 @@ describe('Match Planning', () => {
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
         renderPage();
         fireEvent.click(await screen.findByRole('button', { name: 'Request availability' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         fireEvent.click(screen.getByRole('button', { name: 'Next match' }));
         fireEvent.click(screen.getByRole('checkbox', { name: /copy request message/i }));
         fireEvent.click(screen.getByRole('button', { name: 'Save request' }));
@@ -423,6 +463,7 @@ describe('Match Planning', () => {
         const reopen = await screen.findByRole('button', { name: 'Request availability' });
         expect(writeText).toHaveBeenCalledOnce();
         fireEvent.click(reopen);
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         expect(screen.getByRole('heading', { name: 'Request availability' })).toBeVisible();
         await act(async () => {
             finishCopy();
@@ -444,6 +485,7 @@ describe('Match Planning', () => {
         await screen.findByRole('button', { name: 'Request availability' });
         if (kind === 'request') {
             fireEvent.click(screen.getByRole('button', { name: 'Request availability' }));
+            fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
             fireEvent.click(screen.getByRole('checkbox', { name: /Opponent 10/ }));
             fireEvent.click(screen.getByRole('checkbox', { name: /copy request message/i }));
             fireEvent.click(screen.getByRole('button', { name: 'Save request' }));
@@ -479,6 +521,7 @@ describe('Match Planning', () => {
         if (field === 'request') {
             mocks.setRequests.mockImplementationOnce(conflict);
             fireEvent.click(screen.getByRole('button', { name: 'Request availability' }));
+            fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
             fireEvent.click(screen.getByRole('checkbox', { name: /Opponent 10/ }));
             fireEvent.click(screen.getByRole('checkbox', { name: /Opponent 12/ }));
             fireEvent.click(screen.getByRole('button', { name: 'Save request' }));

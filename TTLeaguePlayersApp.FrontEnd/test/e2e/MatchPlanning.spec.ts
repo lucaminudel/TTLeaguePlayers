@@ -96,6 +96,7 @@ test('requests and replies, refreshes a conflicting lineup, and removes it witho
     };
     try {
         await page.getByRole('button', { name: 'Request availability' }).click();
+        await page.getByRole('dialog', { name: 'Request availability' }).getByRole('button', { name: 'OK' }).click();
         await page.getByRole('checkbox', { name: new RegExp(opponent) }).check();
         await page.getByRole('button', { name: 'Save request' }).click();
         await page.getByRole('button', { name: 'As Player' }).click();
@@ -129,6 +130,7 @@ test('requests and replies, refreshes a conflicting lineup, and removes it witho
 
         await page.reload();
         await page.getByRole('button', { name: 'Request availability' }).click();
+        await page.getByRole('dialog', { name: 'Request availability' }).getByRole('button', { name: 'OK' }).click();
         await expect(page.getByRole('checkbox', { name: new RegExp(opponent) })).toBeChecked();
         await page.getByRole('button', { name: 'Cancel' }).click();
         await page.getByRole('button', { name: new RegExp(opponent) }).click();
@@ -208,6 +210,7 @@ test('a player-only session replies to the captain and the captain sees the save
         await playerStub.install();
         stubPlanningCalendar(playerStub, team, fixtures);
         await page.getByRole('button', { name: 'Request availability' }).click();
+        await page.getByRole('dialog', { name: 'Request availability' }).getByRole('button', { name: 'OK' }).click();
         await page.getByRole('checkbox', { name: new RegExp(fixture.away_team) }).check();
         await page.getByRole('button', { name: 'Save request' }).click();
         await expect(page.getByText(/Availability requests updated · 1 saved/)).toBeVisible();
@@ -334,6 +337,7 @@ test('a captain request failure stays visible with the other fixture choice inta
         await scenario.seedRequests();
         await page.reload();
         await page.getByRole('button', { name: 'Request availability' }).click();
+        await page.getByRole('dialog', { name: 'Request availability' }).getByRole('button', { name: 'OK' }).click();
         await choice(conflicted).uncheck();
         await choice(other).uncheck();
         await scenario.publishLineup(conflicted, 1, [player]);

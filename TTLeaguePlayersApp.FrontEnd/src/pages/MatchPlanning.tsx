@@ -15,6 +15,7 @@ import { getConfig } from '../config/environment';
 import type { ActiveSeasonDataSource } from '../config/environment';
 import type { ActiveSeason } from '../contexts/AuthContextDefinition';
 import { useAuth } from '../hooks/useAuth';
+import { useInfoModalSuppression } from '../hooks/useInfoModalSuppression';
 import { ownAvailability, planningScopeKey, useMatchPlanning } from '../hooks/useMatchPlanning';
 import type { AvailabilityChange, PlanningSaveReport } from '../hooks/useMatchPlanning';
 import type { ActiveSeasonProcessor } from '../service/league-season-processors/ActiveSeasonProcessor';
@@ -36,6 +37,7 @@ type Screen = { kind: 'overview' | 'requests' } |
 const panel = 'rounded-lg border border-white/25 bg-white/10 p-3 text-left';
 const detailButton = 'rounded-md border border-white/40 px-3 py-2 text-main-text focus-visible:outline-2 focus-visible:outline-offset-2';
 const fixtureDetailPanel = 'rounded-[0.65rem] border border-[#6982b5] bg-[#0c2b70] p-3 text-left text-main-text';
+const requestAvailabilityModalId = 'match-planning-request-availability';
 function datedKickoff(kickoff: number): string {
     const time = new Date(kickoff * 1000);
     return `${formatFixtureDateTime(time)} (${String(time.getUTCFullYear())})`;
@@ -99,6 +101,8 @@ function TeamPlanningSession({ team, processor, pendingWrites, teamSelector }: {
     const canCaptain = membership.role === 'CAPTAIN';
     const [role, setRole] = useState<'captain' | 'player'>(canCaptain ? 'captain' : 'player');
     const [screen, setScreen] = useState<Screen>({ kind: 'overview' });
+    const [showRequestAvailabilityNotice, setShowRequestAvailabilityNotice] = useState(false);
+    const { isSuppressed: isRequestAvailabilityNoticeSuppressed } = useInfoModalSuppression(requestAvailabilityModalId);
     const [status, setStatus] = useState('');
     const [availabilitySaveFailures, setAvailabilitySaveFailures] = useState(0);
     const [manualCopy, setManualCopy] = useState('');
@@ -195,6 +199,11 @@ function TeamPlanningSession({ team, processor, pendingWrites, teamSelector }: {
         setManualCopy('');
         setStatus('');
         setScreen(next);
+    }
+
+    function requestAvailability() {
+        if (isRequestAvailabilityNoticeSuppressed()) open({ kind: 'requests' });
+        else setShowRequestAvailabilityNotice(true);
     }
 
     async function copyMessage(message: string) {
@@ -305,7 +314,7 @@ function TeamPlanningSession({ team, processor, pendingWrites, teamSelector }: {
                     <OverviewHeading ref={showTitle ? undefined : headingRef} tabIndex={showTitle ? undefined : -1}
                         className="mb-2 font-semibold text-main-text">Availability</OverviewHeading>
                     {role === 'captain' ?
-                        <Button fullWidth disabled={!canWrite || !upcoming.length} onClick={() => { open({ kind: 'requests' }); }}>Request availability</Button> :
+                        <Button fullWidth disabled={!canWrite || !upcoming.length} onClick={requestAvailability}>Request availability</Button> :
                         <Button fullWidth disabled={!canWrite || !repliesDue.length}
                             onClick={() => { open({ kind: 'reply', keys: repliesDue.map(row => row.key), single: false }); }}>
                             {repliesDue.length ? `Reply to ${String(repliesDue.length)} ${repliesDue.length === 1 ? 'fixture' : 'fixtures'}` : 'No replies due'}
@@ -362,6 +371,17 @@ function TeamPlanningSession({ team, processor, pendingWrites, teamSelector }: {
             {('key' in screen && !fixture) && <button type="button" className={detailButton}
                 onClick={() => { open({ kind: 'overview' }); }}>Back to upcoming fixtures</button>}
         </>}
+        {showRequestAvailabilityNotice && <InfoModal guid={requestAvailabilityModalId} testId={requestAvailabilityModalId}
+            title="Request availability"
+            body={<div className="space-y-2 text-left">
+                <p>Invite your teammates (click the related menu item) so that they can reply to your request.</p>
+                <br/>
+                <p>Let them know via the usual team communication channel.</p>
+            </div>}
+            onOk={() => {
+                setShowRequestAvailabilityNotice(false);
+                open({ kind: 'requests' });
+            }} />}
         {removal?.saved && <InfoModal key={removal.key} guid="match-planning-removal" testId="match-planning-removal"
             title="Remove saved match plan?" suppressible={false} okLabel="Remove"
             body={<div className="space-y-2"><p>{removal.address.home_team} vs {removal.address.away_team}</p>

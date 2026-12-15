@@ -15,7 +15,12 @@ export function infoModalStorageKey(guid: string, userId: string | null | undefi
 
 export function isInfoModalSuppressed(guid: string, userId: string | null | undefined): boolean {
     const storageKey = infoModalStorageKey(guid, userId);
-    return storageKey !== null && localStorage.getItem(storageKey) === 'true';
+    if (storageKey === null) return false;
+    try {
+        return localStorage.getItem(storageKey) === 'true';
+    } catch {
+        return false;
+    }
 }
 
 export function suppressInfoModal(guid: string, userId: string | null | undefined): void {

@@ -20,6 +20,17 @@ describe('info modal suppression', () => {
         expect(isInfoModalSuppressed('notice', 'user-2')).toBe(false);
     });
 
+    it('shows the dialog when browser storage denies reading the preference', () => {
+        const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+            throw new DOMException('Storage access denied', 'SecurityError');
+        });
+        try {
+            expect(isInfoModalSuppressed('notice', 'user-1')).toBe(false);
+        } finally {
+            read.mockRestore();
+        }
+    });
+
     it('does not read or write a preference without a user id', () => {
         auth.userId = null;
         expect(isInfoModalSuppressed('notice', null)).toBe(false);

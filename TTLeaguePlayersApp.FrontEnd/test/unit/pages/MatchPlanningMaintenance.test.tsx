@@ -119,6 +119,7 @@ describe('Match Planning maintenance', () => {
         expect(await screen.findByText(/Could not update kickoff\. Someone else changed this fixture/i)).toBeInTheDocument();
         expect(screen.queryByRole('dialog', { name: 'Fixture kickoff changed' })).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Request availability' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         fireEvent.click(screen.getByRole('checkbox', { name: /Opponent/ }));
         Object.defineProperty(screen.getByRole('status'), 'scrollIntoView', { value: vi.fn() });
         mocks.setRequests.mockResolvedValue(new Map());
@@ -193,6 +194,7 @@ describe('Match Planning maintenance', () => {
         const view = renderPage();
         fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remove saved match plan?' })).getByRole('button', { name: 'Cancel' }));
         fireEvent.click(screen.getByRole('button', { name: 'Request availability' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Request availability' })).getByRole('button', { name: 'OK' }));
         expect(screen.getByRole('checkbox', { name: /Opponent/ })).toBeChecked();
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
         fireEvent.click(screen.getByRole('button', { name: 'As Player' }));
